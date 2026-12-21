@@ -1,0 +1,28 @@
+{
+  "Version": 1,
+  "Name": "Night Signal",
+  "Songs": [
+    { "Name": "First Light", "Id": "70000000-0000-0000-0000-000000000001", "Track": "Media/Night Signal.wav", "Clips": [
+      {"Name":"Ion Bloom","File":"Media/Ion Bloom.mp4","Id":"70000000-0000-0000-0000-000000000011"},
+      {"Name":"Tidal Ring","File":"Media/Tidal Ring.mp4","Id":"70000000-0000-0000-0000-000000000012"},
+      {"Name":"Sun Circuit","File":"Media/Sun Circuit.mp4","Id":"70000000-0000-0000-0000-000000000013"},
+      {"Name":"Laser Garden","File":"Media/Laser Garden.mp4","Id":"70000000-0000-0000-0000-000000000014"},
+      {"Name":"Velvet Orbit","File":"Media/Velvet Orbit.mp4","Id":"70000000-0000-0000-0000-000000000015"},
+      {"Name":"Polar Tunnel","File":"Media/Polar Tunnel.mp4","Id":"70000000-0000-0000-0000-000000000016"},
+      {"Name":"Ember Halo","File":"Media/Ember Halo.mp4","Id":"70000000-0000-0000-0000-000000000017"},
+      {"Name":"Ultraviolet","File":"Media/Ultraviolet.mp4","Id":"70000000-0000-0000-0000-000000000018"}
+    ]},
+    {"Name":"Equinox", "Id": "70000000-0000-0000-0000-000000000002","Clips":[
+      {"Name":"Solar Drift","File":"Media/Solar Drift.mp4","Id":"70000000-0000-0000-0000-000000000021"},
+      {"Name":"Afterglow","File":"Media/Afterglow.mp4","Id":"70000000-0000-0000-0000-000000000022"}
+    ]}
+  ],
+  "Bindings":[
+    {"Input":"Key Space","Action":"Next"},
+    {"Input":"Key B","Action":"Blackout"},
+    {"Input":"Key P","Action":"PlayPause"},
+    {"Input":"Key D1","Action":"SongNext","Target":"70000000-0000-0000-0000-000000000001"},
+    {"Input":"Key D2","Action":"SongNext","Target":"70000000-0000-0000-0000-000000000002"},
+    {"Input":"Key A","Action":"Cue","Target":"70000000-0000-0000-0000-000000000022"}
+  ]
+}

@@ -1,0 +1,95 @@
+using NAudio.Wave;
+using Box = System.Drawing.Rectangle;
+namespace StageCue;
+
+public static class MoreChecks
+{
+    public static void Run(string folder, Action<bool, string> check, Action<string> log, Mixer mixer)
+    {
+        var layout = Layout.Read();
+        log($"Display inventory • {layout.Screens.Length} logical, {layout.ActivePaths} active paths");
+        log("Eligible extended pairs • " + layout.Screens.Sum(x => layout.Screens.Count(y => layout.Safe(x, y))));
+        check(layout.Screens.Length > 0, "enumerate real display topology");
+        MonitorInfo a = new("a", "A", new(0, 0, 1920, 1080), new(0, 0, 1920, 1040), true);
+        MonitorInfo b = new("b", "B", new(-1280, -25, 1280, 720), new(-1280, -25, 1280, 720), false);
+        Layout extended = new([a, b], 2);
+        check(extended.Safe(a, b) && extended.Safe(b, a), "extended pair with negative coordinates");
+        check(!extended.Safe(a, a) && !extended.Safe(a, null) && !new Layout([a], 1).Safe(a, b), "same, unassigned, disconnected denied");
+        var mirror = b with { Area = a.Area, Work = a.Work };
+        check(!new Layout([a, mirror], 2).Safe(a, mirror) && !new Layout([a, b], 3).Safe(a, b) && !new Layout([a, b], -1).Safe(a, b), "overlap, clone paths and failed topology denied");
+        check(!extended.Safe(a, b with { Name = "swapped" }) && !extended.Safe(a, b with { Id = "unknown" }), "changed display identity denied");
+
+        var show = Show.Load(Program.Demo);
+        string legacyDir = Path.Combine(folder, "Legacy");
+        Directory.CreateDirectory(Path.Combine(legacyDir, "Media"));
+        var legacyFile = Path.Combine(legacyDir, "show.json");
+        using (var stream = typeof(Show).Assembly.GetManifestResourceStream("StageCue.Legacy.json")!)
+        using (var dst = File.Create(legacyFile)) stream.CopyTo(dst);
+        var legacy = Show.Load(legacyFile);
+        foreach (var file in legacy.Files) File.Copy(show.PathOf(file), legacy.PathOf(file));
+        var oldBindings = legacy.Bindings.ToArray();
+        legacy.Songs[0].Clips.Reverse(); legacy.Save();
+        legacy = Show.Load(legacyFile);
+        check(legacy.Cues.First().Name == "Tidal Ring" && legacy.Missing().Length == 0 && oldBindings.SequenceEqual(legacy.Bindings), "0.1 original show opens, reorders, saves and retains mappings");
+        var song = show.Songs.First();
+        var first = song.Clips[0]; var second = song.Clips[1]; var third = show.Songs[1].Clips.First(); var last = song.Clips.Last();
+        var jump = new Mapping("Key Z", Command.Cue, first.Id);
+        var step = new Mapping("Key F4", Command.SongNext, song.Id);
+        check(show.Next(null) == first && show.Next(last) == third && show.Next(show.Cues.Last()) == null, "global next crosses songs and holds at end");
+        check(show.Resolve(step, third) == first && show.Resolve(step, first) == second && show.Resolve(step, last) == null, "song start, local advance, boundary");
+        show.Bind(null, jump); show.Bind(null, step);
+        check(Inputs.Route(show, Inputs.KeyName(Key.Z, false, 0), false) == jump && Inputs.Route(show, "Key Z", true) == null, "keyboard routing + edit guard");
+        check(Inputs.KeyName(Key.Z, true, 0) == null && Inputs.KeyName(Key.Z, false, ModifierKeys.Control) == null && Inputs.KeyName(Key.Escape, false, 0) == null, "repeat, modifier and safety-key guards");
+        bool duplicate = false;
+        try { show.Bind(null, new("Key Z", Command.Next)); } catch (InvalidOperationException) { duplicate = true; }
+        check(duplicate, "duplicate blocked");
+        using var inputs = new Inputs();
+        var note = inputs.MidiEdge(0x643c90, 0)!;
+        check(note == "Ch 1  Note 60" && inputs.MidiEdge(0x643c90, 20) == null && inputs.MidiEdge(0x403c80, 25) == null &&
+              inputs.MidiEdge(0x643c90, 50) == null && inputs.MidiEdge(0x003c90, 65) == null && inputs.MidiEdge(0x643c90, 200) == note, "MIDI edge, release, bounce and zero velocity");
+        var cc = inputs.MidiEdge(0x7f1ab1, 400)!;
+        check(cc == "Ch 2  CC 26" && inputs.MidiEdge(0x651ab1, 600) == null && inputs.MidiEdge(0x001ab1, 615) == null && inputs.MidiEdge(0x401ab1, 700) == cc, "CC threshold and rearm");
+        show.Bind(jump, jump with { Input = note });
+        show.Bind(null, new(cc, Command.Blackout));
+        check(Inputs.Route(show, note, false)?.Target == first.Id && Inputs.Route(show, "Key Z", false) == null && Inputs.Route(show, cc, false)?.Action == Command.Blackout, "replace key with MIDI, CC blackout");
+        show.Songs.Reverse(); song.Clips.Reverse();
+        string copy = show.CopyTo(Path.Combine(folder, "Rehearsal ①"));
+        var moved = Show.Load(copy);
+        moved.Save(); moved = Show.Load(copy);
+        check(moved.Missing().Length == 0 && moved.Bindings.SequenceEqual(show.Bindings) && !File.ReadAllText(copy).Contains(show.Folder), "copy, relative paths and mapping save/load");
+        check(moved.Resolve(Inputs.Route(moved, note, false)!, null)?.Id == first.Id && moved.Resolve(step, null)?.Id == last.Id, "reordered stable clip and song IDs");
+        bool invalid = false;
+        try { moved.PathOf("Media/../../other.wav"); } catch (InvalidDataException) { invalid = true; }
+        check(invalid, "reject path escape");
+        var created = new Show { Name = "Import", Manifest = Path.Combine(folder, "import", "show.json") };
+        var x = created.Import(show.PathOf(first.File)); var y = created.Import(show.PathOf(first.File));
+        check(x != y && File.Exists(created.PathOf(y)), "media import preserves both same-name files");
+        created.Songs.Add(new Song { Name = "S", Clips = [new() { Name = "Missing", File = "Media/gone.mp4" }, new() { Name = "Unreadable", File = "Media/invalid.mp4" }] });
+        File.WriteAllText(created.PathOf("Media/invalid.mp4"), "bad");
+        created.Save(); check(Show.Load(created.Manifest).Missing().SequenceEqual(["Media/gone.mp4"]), "missing media preflight");
+        using (var tr = new Transport(mixer, created, _ => { }))
+        {
+            tr.Request(created.Cues.First(), 0);
+            check(!tr.Waiting && tr.Live == null, "missing source refused");
+            tr.Request(created.Cues.Last(), 0);
+            var watch = Stopwatch.StartNew();
+            while (watch.Elapsed.TotalSeconds < 4 && tr.Waiting) { tr.Step(watch.Elapsed.TotalSeconds); Thread.Sleep(5); }
+            check(!tr.Waiting && !tr.Mixing && tr.Live == null, "corrupt source cannot go live");
+        }
+        using var reader = new AudioFileReader(moved.PathOf(song.Track!));
+        var meter = new Spectrum();
+        var tap = new Tap(reader, meter, () => .5f);
+        var data = new float[8192];
+        check(tap.Read(data, 0, data.Length) == data.Length && meter.Value > .01f && data.Max() < .5, "backing read, gain and FFT without sound device");
+        var pair = Fade.Weights(.5, false); var black = Fade.Weights(.5, true);
+        check(pair == (.5f, .5f) && black == (0, 0) && Fade.Weights(1, true) == (0, 1) && Fade.Progress(5, 5, 0) == 1, "crossfade, dip, zero duration");
+        string extra = Path.Combine(Path.GetDirectoryName(folder)!, "full hd test.mp4");
+        if (File.Exists(extra))
+        {
+            using var deck = new Deck(new() { Name = "HD" }, extra);
+            var sw = Stopwatch.StartNew();
+            while (sw.Elapsed.TotalSeconds < 5 && !deck.Ready && deck.Error == null) { deck.Update(mixer, 0); Thread.Sleep(5); }
+            check(deck.Ready && deck.Width == 1920 && deck.Height == 1080, "1080p H.264 with embedded AAC • video only " + deck.Error);
+        }
+    }
+}

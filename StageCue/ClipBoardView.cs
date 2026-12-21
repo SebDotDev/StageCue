@@ -1,0 +1,225 @@
+namespace StageCue;
+
+public partial class Desk
+{
+    const int Columns = 4;
+    const double SlotWidth = 177, SlotHeight = 126;
+    const string Instructions = "Click to take live   ·   Drag to reorder";
+    readonly Dictionary<int, Tile> tiles = [];
+    readonly Dictionary<Song, TextBlock> songMarks = [];
+    readonly Dictionary<Guid, double> scrollBySong = [];
+    readonly Thumbnails thumbnails;
+    Song? displayed;
+    sealed class Tile
+    {
+        public required Clip Clip;
+        public required string Path;
+        public required Border Frame, Badge;
+        public required TextBlock State, Fallback;
+        public required Image Still;
+        public bool Missing;
+    }
+    static Brush Paint(string hex)
+    {
+        var brush = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
+        brush.Freeze(); return brush;
+    }
+    static readonly Brush selectedFill = Paint("#223C3D"), tileFill = Paint("#222937"), edge = Paint("#384354"),
+        numberFill = Paint("#DF0B0F18"), hoverFill = Paint("#324052");
+    void Browse(Song song)
+    {
+        if (selected == song) return;
+        selected = song;
+        RenderList();
+    }
+    void RenderList()
+    {
+        CancelPointer();
+        if (displayed != selected)
+        {
+            if (displayed != null) scrollBySong[displayed.Id] = ClipScroll.VerticalOffset;
+            displayed = selected;
+            ClipScroll.ScrollToVerticalOffset(selected == null ? 0 : scrollBySong.GetValueOrDefault(selected.Id));
+        }
+        Setlist.Children.Clear(); songMarks.Clear();
+        SelectedName.Text = selected?.Name ?? "Select a song"; SelectedName.ToolTip = selected?.Name;
+        ImportClips.IsEnabled = ImportTrack.IsEnabled = selected != null;
+        ImportTrack.Content = selected?.Track == null ? "+ Track" : "Replace";
+        int n = selected?.Clips.Count ?? 0;
+        ClipCount.Text = $"{n:00}  {(n == 1 ? "CLIP" : "CLIPS")}";
+        EmptyText.Text = selected == null ? "Add a song to start a setlist" : n == 0 ? "Drop video files here\nor choose + Clips" : "";
+        int si = 0;
+        foreach (var song in show.Songs)
+        {
+            bool missing = song.Track != null && !File.Exists(show.PathOf(song.Track));
+            var line = new DockPanel { Margin = new(0, 0, 0, 6) };
+            var edit = Sheet.Btn("···", () => Edit(song, song));
+            edit.Width = 27; edit.Margin = new(3, 0, 0, 0); edit.Padding = new(0); edit.FontSize = 16;
+            edit.Background = Brushes.Transparent; edit.Foreground = BrushOf("Muted"); edit.ToolTip = "Edit, reorder or remove song";
+            DockPanel.SetDock(edit, Dock.Right); line.Children.Add(edit);
+            var btn = Sheet.Btn("", () => Browse(song));
+            btn.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            btn.Margin = new(0); btn.Padding = new(9, 8, 9, 8);
+            btn.Background = selected == song ? selectedFill : tileFill;
+            var content = new DockPanel();
+            var index = new TextBlock { Text = (++si).ToString("00"), Width = 26, FontSize = 12, Foreground = BrushOf(selected == song ? "Mint" : "Muted") };
+            content.Children.Add(index);
+            var name = new TextBlock { Text = song.Name, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = selected == song ? BrushOf("Mint") : Brushes.WhiteSmoke };
+            var info = new DockPanel { Margin = new(0, 3, 0, 0) };
+            var tag = new TextBlock { FontSize = 10, FontWeight = FontWeights.Bold };
+            songMarks.Add(song, tag); DockPanel.SetDock(tag, Dock.Right); info.Children.Add(tag);
+            info.Children.Add(new TextBlock
+            {
+                Text = $"{song.Clips.Count} {(song.Clips.Count == 1 ? "clip" : "clips")}" + (missing ? "   !" : song.Track != null ? "   ♫" : ""),
+                Foreground = BrushOf(missing ? "Red" : "Muted"),
+                FontSize = 12,
+                FontWeight = FontWeights.Normal
+            });
+            content.Children.Add(new StackPanel { Children = { name, info } });
+            btn.Content = content;
+            btn.ToolTip = song.Name + " • Browse clips without taking a cue";
+            line.Children.Add(btn); Setlist.Children.Add(line);
+        }
+        tiles.Clear(); Tiles.Children.Clear(); Tiles.Height = Math.Ceiling(n / (double)Columns) * SlotHeight;
+        FillVisible(); Markers(); RefreshActions();
+    }
+
+    void Reveal(int index)
+    {
+        double y = index / Columns * SlotHeight;
+        if (y < ClipScroll.VerticalOffset) ClipScroll.ScrollToVerticalOffset(y);
+        else if (y + SlotHeight > ClipScroll.VerticalOffset + ClipScroll.ViewportHeight)
+            ClipScroll.ScrollToVerticalOffset(y + SlotHeight - ClipScroll.ViewportHeight);
+    }
+    void FillVisible()
+    {
+        if (closed || thumbnails == null) return;
+        int n = selected?.Clips.Count ?? 0;
+        int top = Math.Max(0, (int)(ClipScroll.VerticalOffset / SlotHeight) - 1) * Columns;
+        int end = Math.Min(n, ((int)Math.Ceiling((ClipScroll.VerticalOffset + Math.Max(252, ClipScroll.ViewportHeight)) / SlotHeight) + 1) * Columns);
+        foreach (int i in tiles.Keys.Where(i => i < top || i >= end).ToArray())
+        {
+            Tiles.Children.Remove(tiles[i].Frame); tiles.Remove(i);
+        }
+        for (int i = top; i < end; i++)
+        {
+            if (tiles.ContainsKey(i)) continue;
+            var t = BuildTile(selected!, i); tiles[i] = t;
+            Canvas.SetLeft(t.Frame, i % Columns * SlotWidth + 4);
+            Canvas.SetTop(t.Frame, i / Columns * SlotHeight + 3);
+            Tiles.Children.Add(t.Frame); SetMarker(t);
+        }
+        thumbnails.Request(tiles.Where(kv => kv.Value.Still.Source == null && !kv.Value.Missing)
+            .OrderBy(kv => Math.Abs((kv.Key / Columns + .5) * SlotHeight - ClipScroll.VerticalOffset - 125)).Select(kv => kv.Value.Path));
+    }
+    Tile BuildTile(Song song, int i)
+    {
+        var clip = song.Clips[i];
+        var frame = new Border
+        {
+            Width = SlotWidth - 8,
+            Height = SlotHeight - 6,
+            BorderThickness = new(2),
+            CornerRadius = new(7),
+            Padding = new(2),
+            Background = tileFill,
+            BorderBrush = edge,
+            Cursor = Cursors.Hand,
+            ToolTip = clip.Name + "  •  " + clip.File
+        };
+        var grid = new DockPanel();
+        frame.Child = grid;
+        var footer = new DockPanel { Height = 27, Margin = new(3, 0, 0, 0) };
+        var edit = Sheet.Btn("···", () => Edit(clip, song));
+        edit.Margin = new(0); edit.MinHeight = 0; edit.Padding = new(0); edit.Width = 28; edit.FontSize = 16;
+        edit.ToolTip = "Edit clip, loop or remove"; edit.Foreground = BrushOf("Muted"); edit.Background = Brushes.Transparent;
+        DockPanel.SetDock(edit, Dock.Right); footer.Children.Add(edit);
+        if (clip.Loop)
+        {
+            var loop = new TextBlock { Text = "↻", Foreground = BrushOf("Muted"), FontSize = 12 };
+            DockPanel.SetDock(loop, Dock.Right); footer.Children.Add(loop);
+        }
+        footer.Children.Add(new TextBlock { Text = clip.Name, FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new(0, 0, 2, 0) });
+        DockPanel.SetDock(footer, Dock.Bottom); grid.Children.Add(footer);
+        var preview = new Grid { ClipToBounds = true, Background = BrushOf("Ink") };
+        var image = new Image { Stretch = Stretch.UniformToFill };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+        var fallback = new TextBlock { Text = "Loading…", HorizontalAlignment = HorizontalAlignment.Center, Foreground = BrushOf("Muted"), FontSize = 12 };
+        var number = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new(4),
+            CornerRadius = new(4),
+            Background = numberFill,
+            Padding = new(6, 2, 6, 2),
+            Child = new TextBlock { Text = (i + 1).ToString("00"), FontSize = 12, FontWeight = FontWeights.Bold }
+        };
+        var state = new TextBlock { FontWeight = FontWeights.Bold, FontSize = 11, Foreground = BrushOf("Ink") };
+        var badge = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new(4),
+            CornerRadius = new(4),
+            Padding = new(6, 2, 6, 2),
+            Child = state
+        };
+        preview.Children.Add(image); preview.Children.Add(fallback); preview.Children.Add(number); preview.Children.Add(badge);
+        grid.Children.Add(preview);
+        var tile = new Tile { Clip = clip, Path = show.PathOf(clip.File), Frame = frame, Badge = badge, State = state, Fallback = fallback, Still = image };
+        frame.MouseEnter += (_, _) => { frame.Background = hoverFill; SetMarker(tile); };
+        frame.MouseLeave += (_, _) => { frame.Background = tileFill; SetMarker(tile); };
+        frame.MouseLeftButtonDown += (_, e) =>
+        {
+            if (library || e.Handled || e.ClickCount != 1 || editing || busy || (!IsActive && !Simulated(e))) return;
+            e.Handled = true;
+            if (e.OriginalSource is DependencyObject source && IsChildOfButton(source, frame)) return;
+            BeginPointer(clip, PointFor(e));
+            if (!Simulated(e) && !ClipZone.CaptureMouse()) CancelPointer();
+        };
+        return tile;
+    }
+    static bool IsChildOfButton(DependencyObject? obj, DependencyObject stop)
+    {
+        while (obj != null && obj != stop)
+        {
+            if (obj is Button) return true;
+            if (obj is not Visual) break;
+            obj = VisualTreeHelper.GetParent(obj);
+        }
+        return false;
+    }
+    void PreviewReady(string path, Thumbnails.Preview result)
+    {
+        if (closed) return;
+        foreach (var t in tiles.Values.Where(t => t.Path == path))
+        {
+            t.Still.Source = result.Frame;
+            t.Missing = result.Problem == "Missing file";
+            t.Fallback.Text = result.Problem ?? "";
+            t.Fallback.Foreground = BrushOf(t.Missing ? "Red" : "Muted");
+            SetMarker(t);
+        }
+    }
+    void Markers()
+    {
+        var live = show.Owner(transport.Live?.Clip); var next = show.Owner(transport.Standby?.Clip);
+        foreach (var (song, mark) in songMarks)
+        {
+            mark.Text = live == song ? "● LIVE" : next == song ? "NEXT" : "";
+            mark.Foreground = BrushOf(live == song ? "Mint" : "Gold");
+        }
+        foreach (var t in tiles.Values) SetMarker(t);
+    }
+    void SetMarker(Tile t)
+    {
+        bool on = t.Clip == transport.Live?.Clip, up = t.Clip == transport.Standby?.Clip;
+        string text = on ? "● LIVE" : t.Missing ? "MISSING" : up ? transport.Mixing ? "MIXING" : "NEXT" : "";
+        var accent = BrushOf(on ? "Mint" : t.Missing ? "Red" : "Gold");
+        t.Badge.Background = accent; t.Badge.Visibility = text == "" ? Visibility.Collapsed : Visibility.Visible;
+        t.State.Text = text;
+        t.Frame.BorderBrush = text != "" ? accent : t.Frame.IsMouseOver ? BrushOf("Muted") : edge;
+        t.Frame.Opacity = dragging && pressed == t.Clip ? .48 : 1;
+    }
+}
