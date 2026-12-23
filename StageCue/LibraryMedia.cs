@@ -39,7 +39,7 @@ public partial class Desk
             {
                 silent.Play(now); runningPreview = true; SilentSurface.Visibility = Visibility.Visible;
             }
-            SilentSurface.Render(mixer, silent.Image, null, 1, 0, null, 0, 1);
+            SilentSurface.Render(mixer, silent.Image, null, 1, 0, null, default, 1);
             if (mediaCancel == null) Transfer.Text = $"Playing   {silent.Position:0.0} s   ↻";
         }
         catch

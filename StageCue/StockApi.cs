@@ -16,7 +16,7 @@ internal sealed class StockApi : IDisposable
     {
         Store = store;
         http = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, AutomaticDecompression = DecompressionMethods.All }) { Timeout = Timeout.InfiniteTimeSpan };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("StageCue/0.3");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("StageCue/0.4");
     }
     public static bool SafeHost(string url, params string[] suffixes)
     {

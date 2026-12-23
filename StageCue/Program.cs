@@ -15,7 +15,8 @@ public static class Program
             if (test) { Checks.Run(args[1]); return 0; }
             var app = new Application();
             app.Resources = new ResourceDictionary { Source = new Uri("/StageCue;component/Theme.xaml", UriKind.Relative) };
-            var desk = new Desk(smoke);
+            string? manifest = args is ["--show", var path] ? Path.GetFullPath(path) : null;
+            var desk = new Desk(smoke, manifest);
             if (smoke) desk.Loaded += (_, _) => desk.SmokeTest(args[1]);
             return app.Run(desk);
         }

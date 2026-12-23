@@ -52,12 +52,36 @@ public static class MoreChecks
         show.Bind(jump, jump with { Input = note });
         show.Bind(null, new(cc, Command.Blackout));
         check(Inputs.Route(show, note, false)?.Target == first.Id && Inputs.Route(show, "Key Z", false) == null && Inputs.Route(show, cc, false)?.Action == Command.Blackout, "replace key with MIDI, CC blackout");
+        var start = new Mapping("Ch 3  Note 65", Command.StartBacking, song.Id);
+        show.Bind(null, start);
+        show.Effects = new() { Zoom = new(AudioBand.Bass, .4f), Split = new(AudioBand.Highs, .35f), ReleaseMs = 450 };
         show.Songs.Reverse(); song.Clips.Reverse();
         string copy = show.CopyTo(Path.Combine(folder, "Rehearsal ①"));
         var moved = Show.Load(copy);
         moved.Save(); moved = Show.Load(copy);
         check(moved.Missing().Length == 0 && moved.Bindings.SequenceEqual(show.Bindings) && !File.ReadAllText(copy).Contains(show.Folder), "copy, relative paths and mapping save/load");
         check(moved.Resolve(Inputs.Route(moved, note, false)!, null)?.Id == first.Id && moved.Resolve(step, null)?.Id == last.Id, "reordered stable clip and song IDs");
+        var mapped = Inputs.Route(moved, inputs.MidiEdge(0x644192, 1200), false);
+        var assigned = moved.BackingSong(mapped?.Target);
+        check(mapped == start && assigned?.Track == song.Track && assigned != moved.Songs[0] && moved.Resolve(start, null) == null,
+            "MIDI backing start follows assigned song after reorder and reload without cueing video");
+        assigned!.Track = "Media/replacement.wav";
+        check(moved.BackingSong(start.Target)?.Track == assigned.Track && moved.HasTarget(start), "replacing a track preserves MIDI start");
+        assigned.Track = null;
+        check(!moved.HasTarget(start), "detached track invalidates MIDI start");
+        assigned.Track = song.Track;
+        check(moved.Effects == show.Effects, "audio effect amounts, release and bands persist");
+        foreach (var (band, hz) in new[] { (AudioBand.Bass, 94), (AudioBand.Mids, 937), (AudioBand.Highs, 6000) })
+        {
+            var tone = new Spectrum();
+            for (int i = 0; i < 1024; i++) tone.Push(.5f * MathF.Sin(2 * MathF.PI * hz * i / 48000), 48000);
+            var levels = tone.Levels;
+            check(new Modulation(band, 1).Evaluate(levels) > .4f &&
+                new[] { AudioBand.Bass, AudioBand.Mids, AudioBand.Highs }.Where(b => b != band)
+                    .All(b => new Modulation(b, 1).Evaluate(levels) < .02f), $"FFT separates {hz} Hz into {band}");
+        }
+        var peak = new AudioLevels(1, 1, 1, 1);
+        check(peak.Follow(default, 1, 50, .2).Bass < .05 && peak.Follow(default, 1, 800, .2).Bass > .7, "release shapes audio decay");
         bool invalid = false;
         try { moved.PathOf("Media/../../other.wav"); } catch (InvalidDataException) { invalid = true; }
         check(invalid, "reject path escape");
@@ -80,7 +104,7 @@ public static class MoreChecks
         var meter = new Spectrum();
         var tap = new Tap(reader, meter, () => .5f);
         var data = new float[8192];
-        check(tap.Read(data, 0, data.Length) == data.Length && meter.Value > .01f && data.Max() < .5, "backing read, gain and FFT without sound device");
+        check(tap.Read(data, 0, data.Length) == data.Length && meter.Levels.Full > .01f && data.Max() < .5, "backing read, gain and FFT without sound device");
         var pair = Fade.Weights(.5, false); var black = Fade.Weights(.5, true);
         check(pair == (.5f, .5f) && black == (0, 0) && Fade.Weights(1, true) == (0, 1) && Fade.Progress(5, 5, 0) == 1, "crossfade, dip, zero duration");
         string extra = Path.Combine(Path.GetDirectoryName(folder)!, "full hd test.mp4");

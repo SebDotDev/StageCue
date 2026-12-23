@@ -22,11 +22,11 @@ public partial class Desk : Window
     bool dirty, editing, busy, initializing = true, closed, resetPending, displayChanged, started;
     Clip? lastLive, lastStandby;
     double lastLabels = -1, lastCheck = -1, lastTick;
-    float pulse;
+    AudioLevels pulse;
     double Now => clock.Elapsed.TotalSeconds;
     Brush BrushOf(string key) => (Brush)FindResource(key);
     bool Demo => StringComparer.OrdinalIgnoreCase.Equals(show.Manifest, Program.Demo);
-    public Desk(bool smoke = false)
+    public Desk(bool smoke = false, string? manifest = null)
     {
         this.smoke = smoke;
         local = smoke ? new() : Settings.Read();
@@ -48,11 +48,11 @@ public partial class Desk : Window
             started = true;
             pin.Move(desk.Work);
             Gain.Value = Math.Clamp(local.Volume, 0, 1); audio.Gain = (float)Gain.Value;
-            try { Load(StageCue.Show.Load(Program.Demo), true); }
+            try { Load(StageCue.Show.Load(manifest ?? Program.Demo), manifest == null); }
             catch (Exception e) when (!smoke)
             {
                 Load(new Show { Manifest = Program.Demo, Name = "Empty show" });
-                Status("Demo unavailable • create or open a show • " + e.Message);
+                Status("Show unavailable • create or open a show • " + e.Message);
             }
             if (local.Midi != "") Try(() => ConnectMidi(local.Midi));
             timer.Tick += Tick; timer.Start();
@@ -214,6 +214,12 @@ public partial class Desk : Window
             {
                 case Command.Blackout: transport.ToggleBlack(Now); break;
                 case Command.PlayPause: ToggleSound(); break;
+                case Command.StartBacking:
+                    var song = show.BackingSong(m.Target);
+                    if (song?.Track == null) { Status("No backing assigned to this song"); break; }
+                    audio.Start(show.PathOf(song.Track), local.Playback);
+                    Status("Backing started • " + song.Name);
+                    break;
                 case Command.Stop: audio.Stop(); break;
                 case Command.ToggleReactive: Reactive.IsChecked = !show.Reactive; React(this, new()); break;
                 default: Cue(show.Resolve(m, transport.Live?.Clip)); break;
@@ -227,7 +233,12 @@ public partial class Desk : Window
     }
     void Advance(object s, RoutedEventArgs e) => Cue(show.Next(transport.Live?.Clip));
     void Blackout(object s, RoutedEventArgs e) => transport.ToggleBlack(Now);
-    void SwitchFade(object s, RoutedEventArgs e) { show.Dip = !show.Dip; Dirty(); Numbers(); }
+    void SelectFade(object sender, RoutedEventArgs e)
+    {
+        bool dip = sender == ThroughBlack;
+        if (show.Dip == dip) return;
+        show.Dip = dip; Dirty(); Numbers();
+    }
     void React(object s, RoutedEventArgs e) { show.Reactive = Reactive.IsChecked == true; Dirty(); }
     void ToggleSound() => audio.Toggle(selected?.Track == null ? null : show.PathOf(selected.Track), local.Playback);
     void PlayAudio(object s, RoutedEventArgs e) => Try(ToggleSound);
@@ -248,7 +259,10 @@ public partial class Desk : Window
         SecondsText.Text = $"{show.Seconds:0.0} s"; GlowPct.Text = $"{show.Glow * 100:0}%";
         LightPct.Text = $"{show.Light * 100:0}%"; LinesPct.Text = $"{show.Lines * 100:0}%";
         SensePct.Text = $"{show.Sensitivity:0.0}×"; VolPct.Text = $"{Gain.Value * 100:0}%";
-        FadeStyle.Content = show.Dip ? "Through black   ⇄" : "Crossfade   ⇄";
+        Crossfade.Background = BrushOf(show.Dip ? "Line" : "Mint");
+        Crossfade.Foreground = BrushOf(show.Dip ? "Muted" : "Ink");
+        ThroughBlack.Background = BrushOf(show.Dip ? "Mint" : "Line");
+        ThroughBlack.Foreground = BrushOf(show.Dip ? "Ink" : "Muted");
     }
     void Tick(object? s, EventArgs e)
     {
@@ -258,8 +272,7 @@ public partial class Desk : Window
             if (!smoke && now - lastCheck > .5) { lastCheck = now; VerifyDisplays(false); }
             if (audio.Error is string err) { audio.Error = null; Status("Audio • " + err); if (audio.Capturing) audio.Disconnect(); }
             double dt = now - lastTick; lastTick = now;
-            var target = Math.Clamp(audio.Level(local.AnalyzeMixer) * (float)show.Sensitivity, 0, 1);
-            pulse = (float)(target + (pulse - target) * Math.Exp(-dt * (target > pulse ? 32 : 6)));
+            pulse = pulse.Follow(audio.Levels(local.AnalyzeMixer), show.Sensitivity, show.Effects.ReleaseMs, dt);
             transport.Step(now); AutoScroll(now);
             if (projector != null)
             {
@@ -270,7 +283,7 @@ public partial class Desk : Window
             else
             {
                 transport.Draw(ProgramView, pulse);
-                NextView.Render(mixer, transport.Standby?.Image, null, 1, 0, null, 0, 1);
+                NextView.Render(mixer, transport.Standby?.Image, null, 1, 0, null, default, 1);
             }
             if (lastLive != transport.Live?.Clip || lastStandby != transport.Standby?.Clip)
             {
@@ -287,7 +300,7 @@ public partial class Desk : Window
     }
     void Labels()
     {
-        Deck? live = transport.Live, next = transport.Standby;
+        Scene? live = transport.Live, next = transport.Standby;
         LiveLabel.Text = transport.Black ? "●  BLACK" : "●  LIVE";
         LiveLabel.Foreground = BrushOf(transport.Black ? "Red" : "Mint");
         LiveName.Text = live?.Clip.Name ?? "No cue on air"; NextName.Text = next?.Clip.Name ?? "End of set";
@@ -300,7 +313,7 @@ public partial class Desk : Window
         Dark.Content = transport.Black ? "Restore visuals" : "Blackout";
         Dark.Background = transport.Black ? BrushOf("Red") : new SolidColorBrush(Color.FromRgb(60, 41, 52));
         Dark.Foreground = BrushOf(transport.Black ? "Ink" : "Red");
-        Meter.Width = 208 * pulse;
+        Meter.Width = 208 * pulse.Full;
         if (next?.Clip != null) foreach (var tile in tiles.Values) if (tile.Clip == next.Clip) SetMarker(tile);
         AudioSource.Text = local.AnalyzeMixer ? audio.Capturing ? "●   MIXER   /   ANALYSIS ONLY" : "MIXER OFF   /   Enable in settings" : "BACKING TRACK   /   FFT";
         Play.Content = audio.State switch { PlaybackState.Playing => "Ⅱ   Pause", PlaybackState.Paused => "▶   Resume", _ => "▶   Play" };

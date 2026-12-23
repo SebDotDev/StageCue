@@ -34,7 +34,7 @@ Before a performance, separately check the physical mouse and Explorer drop, mon
 | Sound and remote controls | [Audio.cs](../StageCue/Audio.cs), [Input.cs](../StageCue/Input.cs), [Dialogs.cs](../StageCue/Dialogs.cs) |
 | Library and imports | [StockApi.cs](../StageCue/StockApi.cs), [LibraryData.cs](../StageCue/LibraryData.cs), [LibraryMedia.cs](../StageCue/LibraryMedia.cs), [LibraryDrag.cs](../StageCue/LibraryDrag.cs) |
 
-The two playback slots decode into pooled RGB32 buffers. The mixer uploads frames to Direct3D 11 through Vortice and composites them with HLSL. A separate low-priority reader prepares stills for the visible grid. The Clip Library uses its own muted preview deck. NAudio handles WASAPI and a 1,024-point FFT on the first channel.
+Each playback slot holds a [scene](../StageCue/Scene.cs). Its decks decode video into pooled RGB32 buffers and still layers into premultiplied BGRA. The mixer uploads frames to Direct3D 11 through Vortice. For layered cues, HLSL composites up to three overlays in back-to-front list order at the base resolution before the transition and global effects. The [layer editor](../StageCue/LayerEditor.cs) stages edits in a private scene and replaces the cue's layer list on apply. This invalidates preloaded scenes and leaves live playback intact. A separate low-priority reader prepares stills for the visible grid. The Clip Library uses its own muted preview deck. NAudio handles WASAPI and a 1,024-point FFT on the first channel.
 
 Show format version 1 uses stable GUIDs and relative paths. The library writes public credit data alongside imported cues. Device preferences and the library store live under `%LOCALAPPDATA%\StageCue`. Keep that directory out of the repository.
 

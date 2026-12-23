@@ -1,4 +1,4 @@
-STAGECUE 0.3  /  CLIP LIBRARY   •   WINDOWS x64
+STAGECUE 0.4  /  CLIP LIBRARY   •   WINDOWS x64
 
 TRY IT WITHOUT KEYS
 1. Open StageCue.exe in the extracted folder. Keep Demo beside it. The
@@ -15,6 +15,18 @@ TRY IT WITHOUT KEYS
 5. Wait for Added offline, then click Save show. Back to console restores
    cue controls. Click your new thumbnail to take it live. Importing does
    not take it live. Use ··· for clip settings and source credits.
+
+STACK LAYERS
+Drag a clip onto the center of another tile. Release at + Add overlay
+to stack it at 50% opacity without moving either clip. For another song,
+right-click the destination tile and choose the song and clip. To move
+a tile, drop at the mint line along an edge. Esc cancels the drag.
+
+Click Layers on a clip thumbnail. Add up to three videos or images over
+the base clip. Choose a video from the show or use + From file for H.264,
+PNG or JPEG. The top row is in front. Select a row to move it, resize it,
+change its opacity or blend it with the layers below. Apply layers and
+save. Take the clip again to put edits to a live scene on screen.
 
 SEARCH ONLINE
 Open Clip Library → API keys. Paste keys only into the app's masked fields
@@ -46,7 +58,7 @@ Use Remove in API keys to forget a key. The show contains no API keys.
 RUN A SHOW
 • New creates a folder. Add songs, then + Clips or drop H.264 MP4, M4V
   or MOV files. Select a song to browse without interrupting playback.
-  Click a tile to take it live. Drag to rearrange. The insertion line
+  Click a tile to take it live. Drag to an edge to rearrange. The line
   shows the destination. Scroll long songs with the wheel. The green
   LIVE and amber NEXT markers follow the new order.
 • Space advances globally. B toggles blackout. Choose Crossfade or
@@ -55,9 +67,14 @@ RUN A SHOW
 • Key & MIDI mapper → New binding → choose action → Learn input → press
   one plain key, note or momentary CC → Apply binding → Done → Save.
   Direct cues retain their IDs. Song advances hold at the song's end.
-• Use a low volume for tests. Select a song to add WAV or MP3 backing.
-  Stop before switching tracks. Video sound is muted. Choose Live mixer,
-  the correct input and Enable in Audio & screens for analysis only.
+• Select a song and use + Track for optional backing. In Key & MIDI mapper,
+  map Start backing / [song] to a pad. Each press plays that song from
+  the start, replacing current backing without switching visuals. Bind
+  Play / pause and Stop separately. Start with low volume.
+• Audio reaction → Effects lets you preview glow, brightness, zoom, hue,
+  RGB split and ripple. Choose a band and amount for each. Try Test beat
+  for a silent preview, then Apply & enable and save. To use a live input
+  for analysis only, select Live mixer and enable it in Audio & screens.
 • Use Windows Extend. Select separate console and projector displays,
   Apply and click Project to confirm. Esc outside a drag stops projection.
   Recheck assignments after changing screens. Device choices stay on the PC.

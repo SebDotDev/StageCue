@@ -13,13 +13,30 @@ public sealed class Clip : Item
     public string File { get; set; } = "";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Credit? Credit { get; set; }
     public bool Loop { get; set; } = true;
+    public List<Layer> Layers { get; set; } = [];
+    [JsonIgnore] public IEnumerable<string> Files => Layers.Select(l => l.File).Prepend(File);
+}
+public enum BlendMode { Normal, Screen, Add }
+public sealed record Layer
+{
+    public const int Limit = 3;
+    public static Layer FromClip(Clip clip) => new() { File = clip.File, Credit = clip.Credit, Loop = clip.Loop };
+    public required string File { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Credit? Credit { get; init; }
+    public bool Loop { get; set; } = true;
+    public BlendMode Blend { get; set; }
+    public float Opacity { get; set; } = .5f;
+    public float Size { get; set; } = 1;
+    public float X { get; set; }
+    public float Y { get; set; }
+    [JsonIgnore] public bool IsStill => Path.GetExtension(File).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg";
 }
 public sealed class Song : Item
 {
     public string? Track { get; set; }
     public List<Clip> Clips { get; set; } = [];
 }
-public enum Command { Next, Blackout, Cue, SongNext, PlayPause, Stop, ToggleReactive }
+public enum Command { Next, Blackout, Cue, SongNext, PlayPause, Stop, ToggleReactive, StartBacking }
 public sealed record Mapping(string Input, Command Action, Guid? Target = null);
 public sealed class Show
 {
@@ -33,11 +50,12 @@ public sealed class Show
     public double Light { get; set; } = 1;
     public double Lines { get; set; }
     public double Sensitivity { get; set; } = 1.5;
+    public AudioEffects Effects { get; set; } = new();
     public List<Mapping> Bindings { get; set; } = [new("Key Space", Command.Next), new("Key B", Command.Blackout)];
     [JsonIgnore] public string Manifest { get; set; } = "";
     [JsonIgnore] public string Folder => Path.GetDirectoryName(Manifest)!;
     [JsonIgnore] public IEnumerable<Clip> Cues => Songs.SelectMany(s => s.Clips);
-    [JsonIgnore] public IEnumerable<string> Files => Cues.Select(c => c.File).Concat(Songs.Select(s => s.Track).OfType<string>()).Distinct(StringComparer.OrdinalIgnoreCase);
+    [JsonIgnore] public IEnumerable<string> Files => Cues.SelectMany(c => c.Files).Concat(Songs.Select(s => s.Track).OfType<string>()).Distinct(StringComparer.OrdinalIgnoreCase);
     public Song? Owner(Clip? c) => c == null ? null : Songs.Find(s => s.Clips.Contains(c));
     public Clip? Resolve(Mapping m, Clip? live)
     {
@@ -53,9 +71,11 @@ public sealed class Show
         return live == null ? Cues.FirstOrDefault() : Cues.SkipWhile(c => c != live).Skip(1).FirstOrDefault();
     }
     public Clip? Next(Clip? live) => Resolve(new("", Command.Next), live);
+    public Song? BackingSong(Guid? target) => Songs.Find(s => s.Id == target && s.Track != null);
     public bool HasTarget(Mapping m) => m.Action switch
     {
         Command.SongNext => Songs.Any(x => x.Id == m.Target),
+        Command.StartBacking => BackingSong(m.Target) != null,
         Command.Cue => Cues.Any(x => x.Id == m.Target),
         _ => Enum.IsDefined(m.Action) && m.Target == null
     };
@@ -101,8 +121,13 @@ public sealed class Show
         if (Version != 1 || string.IsNullOrWhiteSpace(Name) || Songs.Cast<Item>().Concat(Cues).Any(x => x.Id == Guid.Empty || !ids.Add(x.Id) || string.IsNullOrWhiteSpace(x.Name)) ||
            Bindings.Any(x => !HasTarget(x) || string.IsNullOrWhiteSpace(x.Input)) || Bindings.Select(m => m.Input).Distinct().Count() != Bindings.Count)
             throw new InvalidDataException("Invalid show names, IDs or input mappings.");
+        if (Cues.Any(c => c.Layers == null || c.Layers.Count > Layer.Limit || c.Layers.Any(l =>
+            l == null || string.IsNullOrWhiteSpace(l.File) || !Enum.IsDefined(l.Blend) ||
+            l.Opacity is not (>= 0 and <= 1) || l.Size is not (>= .05f and <= 1) ||
+            l.X is not (>= -.5f and <= .5f) || l.Y is not (>= -.5f and <= .5f))))
+            throw new InvalidDataException("Invalid clip layers.");
         foreach (var f in Files) _ = PathOf(f);
-        if (Seconds is < 0 or > 8 || Glow is < 0 or > 1 || Light is < 0 or > 2 || Lines is < 0 or > 1 || Sensitivity is < 0 or > 6)
+        if (Effects == null || !Effects.Valid() || Seconds is < 0 or > 8 || Glow is < 0 or > 1 || Light is < 0 or > 2 || Lines is < 0 or > 1 || Sensitivity is < 0 or > 6)
             throw new InvalidDataException("Show settings out of range.");
     }
     public static void Write<T>(string path, T data)

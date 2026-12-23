@@ -1,6 +1,7 @@
 using Vortice.MediaFoundation;
 using System.Buffers;
 using System.Collections.Concurrent;
+using System.Windows.Media.Imaging;
 using static Vortice.MediaFoundation.MediaFactory;
 namespace StageCue;
 
@@ -21,16 +22,33 @@ public sealed class Deck : IDisposable
     Frame? head;
     double started = -1;
     const SourceReaderIndex Video = SourceReaderIndex.FirstVideoStream;
-    public Deck(Clip clip, string path)
+    public Deck(Clip clip, string path, bool still = false)
     {
         Clip = clip; Path = path;
-        Worker = Task.Factory.StartNew(Read, TaskCreationOptions.LongRunning);
+        Worker = Task.Factory.StartNew(() => Read(still), TaskCreationOptions.LongRunning);
     }
-    void Read()
+    void ReadStill()
+    {
+        using var stream = File.OpenRead(Path);
+        var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.OnDemand).Frames[0];
+        Width = frame.PixelWidth; Height = frame.PixelHeight;
+        if (Width > 4096 || Height > 4096 || (long)Width * Height > 8847360)
+            throw new InvalidDataException("Use an image up to 4K.");
+        var bitmap = new FormatConvertedBitmap(frame, PixelFormats.Pbgra32, null, 0);
+        var data = ArrayPool<byte>.Shared.Rent(Width * Height * 4);
+        try
+        {
+            bitmap.CopyPixels(data, Width * 4, 0);
+            pending.Add(new(0, 0, 0, data), quit.Token);
+        }
+        catch { ArrayPool<byte>.Shared.Return(data); throw; }
+    }
+    void Read(bool still)
     {
         try
         {
             if (!File.Exists(Path)) throw new FileNotFoundException("Missing media • " + Clip.File);
+            if (still) { ReadStill(); return; }
             using var attrs = MFCreateAttributes(1);
             attrs.Set(SourceReaderAttributeKeys.EnableVideoProcessing, true).CheckError();
             using var reader = MFCreateSourceReaderFromURL(Path, attrs);
@@ -97,7 +115,7 @@ public sealed class Deck : IDisposable
         }
     }
     public void Play(double now) => started = now;
-    public void Update(Mixer mixer, double now)
+    public bool Update(Mixer mixer, double now)
     {
         var due = started < 0 ? 0 : now - started;
         Frame? frame = null;
@@ -109,13 +127,14 @@ public sealed class Deck : IDisposable
             frame = head; head = null;
             if (started < 0) break;
         }
-        if (frame == null) return;
+        if (frame == null) return false;
         try
         {
             Image ??= new Texture(mixer, Width, Height);
             Image.Upload(frame.Pixels); Position = frame.Local; Loops = frame.Cycle;
         }
         finally { ArrayPool<byte>.Shared.Return(frame.Pixels); }
+        return true;
     }
     public void Dispose()
     {

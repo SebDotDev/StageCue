@@ -9,6 +9,7 @@ public partial class Desk
     bool dragging, fileHover;
     double lastScroll;
     int insertSlot = -1;
+    Clip? overlay;
     bool Inside(Point p) => p.X >= 0 && p.Y >= 0 && p.X < Math.Min(Columns * SlotWidth + 5, ClipScroll.ViewportWidth) && p.Y < ClipZone.ActualHeight;
     int IndexAt(Point p)
     {
@@ -45,11 +46,13 @@ public partial class Desk
         bool move = dragging;
         if (move) PositionMarker(p);
         int slot = insertSlot;
+        var target = overlay;
         bool click = !move && !Slipped(p, origin) && start >= 0 && IndexAt(p) == start;
         CancelPointer();
         if (editing || busy || song != selected || start < 0) return;
         if (move)
         {
+            if (target != null) { AddOverlay(target, clip); return; }
             if (slot < 0 || slot > song.Clips.Count) return;
             int dest = slot > start ? slot - 1 : slot;
             if (dest == start) return;
@@ -63,6 +66,7 @@ public partial class Desk
     {
         bool changed = dragging;
         pressed = null; dragging = false; fileHover = false; insertSlot = -1;
+        ClearOverlay();
         if (ClipZone.IsMouseCaptured) ClipZone.ReleaseMouseCapture();
         ClipZone.ClearValue(CursorProperty);
         Insertion.Visibility = Visibility.Collapsed; BoardHint.Text = library ? LibraryHint : Instructions;
@@ -71,6 +75,7 @@ public partial class Desk
     }
     void PositionMarker(Point p)
     {
+        ClearOverlay();
         if (selected == null) return;
         int n = selected.Clips.Count;
         if (!Inside(p))
@@ -81,6 +86,26 @@ public partial class Desk
             return;
         }
         int row = (int)((p.Y + ClipScroll.VerticalOffset) / SlotHeight);
+        int index = IndexAt(p);
+        double x = p.X % SlotWidth / SlotWidth;
+        if (dragging && !fileHover && pressed != null && index >= 0 && index < n &&
+            x is >= .3 and < .7 && selected.Clips[index] != pressed)
+        {
+            overlay = selected.Clips[index];
+            insertSlot = -1;
+            Insertion.Visibility = Visibility.Collapsed;
+            var problem = OverlayProblem(overlay);
+            var color = BrushOf(problem == null ? "Mint" : "Gold");
+            OverlayLabel.Text = problem ?? "+ Add overlay";
+            OverlayTarget.BorderBrush = OverlayLabel.Foreground = BoardHint.Foreground = color;
+            BoardHint.Text = problem ?? $"Overlay {selected.Clips.IndexOf(pressed) + 1:00} on {index + 1:00}   ·   Esc cancels";
+            OverlayTarget.Width = SlotWidth - 8; OverlayTarget.Height = SlotHeight - 6;
+            Canvas.SetLeft(OverlayTarget, index % Columns * SlotWidth + 4);
+            Canvas.SetTop(OverlayTarget, row * SlotHeight - ClipScroll.VerticalOffset + 3);
+            if (problem == null) OverlayStill.Source = tiles.GetValueOrDefault(selected.Clips.IndexOf(pressed))?.Still.Source;
+            OverlayTarget.Visibility = Visibility.Visible;
+            return;
+        }
         int col = Math.Clamp((int)(p.X / SlotWidth + .5), 0, Columns);
         int at = row * Columns + col;
         if (at >= n && n > 0) { row = (n - 1) / Columns; col = (n - 1) % Columns + 1; at = n; }
@@ -92,7 +117,49 @@ public partial class Desk
         int start = pressed == null ? -1 : selected.Clips.IndexOf(pressed);
         int dest = start >= 0 && at > start ? at - 1 : at;
         BoardHint.Foreground = BrushOf("Mint");
-        BoardHint.Text = fileHover ? $"Add at {dest + 1:00}" : $"Move {start + 1:00}  →  {dest + 1:00}    ·    Esc cancels";
+        BoardHint.Text = fileHover ? $"Add at {dest + 1:00}" : $"Move {start + 1:00}  →  {dest + 1:00}    ·    Center to overlay";
+    }
+    void ClearOverlay()
+    {
+        overlay = null; OverlayStill.Source = null; OverlayTarget.Visibility = Visibility.Collapsed;
+    }
+    string? OverlayProblem(Clip target) => target.Layers.Count >= Layer.Limit ? "Layer limit reached" :
+        transport.Mixing || transport.Waiting ? "Wait for transition" : null;
+    void AddOverlay(Clip target, Clip source)
+    {
+        if (library || editing || busy || target == source || show.Owner(target) == null || show.Owner(source) == null) return;
+        if (OverlayProblem(target) is string problem) { Status(problem); return; }
+        if (!File.Exists(show.PathOf(source.File))) { Status("Missing overlay • " + source.File); return; }
+        // Replace the list so a preloaded scene refreshes and the live scene keeps its stack.
+        target.Layers = [.. target.Layers, Layer.FromClip(source)];
+        Changed();
+        Status($"{source.Name} added over {target.Name} • " +
+            (target == transport.Live?.Clip ? "Take the clip again to show changes" : "Use Layers to adjust or remove"));
+    }
+    ContextMenu OverlayMenu(Border tile, Clip target)
+    {
+        var menu = new ContextMenu { PlacementTarget = tile };
+        var problem = OverlayProblem(target);
+        menu.Items.Add(new MenuItem { Header = problem ?? "Add overlay from song", IsEnabled = false });
+        if (problem == null)
+        {
+            foreach (var song in show.Songs.Where(s => s.Clips.Any(c => c != target)))
+            {
+                var group = new MenuItem { Header = new TextBlock { Text = song.Name, MaxWidth = 280 } };
+                foreach (var source in song.Clips.Where(c => c != target))
+                {
+                    var item = new MenuItem { Header = new TextBlock { Text = source.Name, MaxWidth = 320 }, ToolTip = source.File };
+                    item.Click += (_, _) => AddOverlay(target, source);
+                    group.Items.Add(item);
+                }
+                menu.Items.Add(group);
+            }
+        }
+        menu.Items.Add(new Separator());
+        var edit = new MenuItem { Header = "Edit layers…" };
+        edit.Click += (_, _) => EditLayers(target);
+        menu.Items.Add(edit);
+        return menu;
     }
     void AutoScroll(double now)
     {

@@ -1,5 +1,5 @@
 <Window x:Class="StageCue.Desk" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:StageCue"
- Title="StageCue 0.3" WindowStyle="None" ResizeMode="NoResize" WindowStartupLocation="Manual" Background="{StaticResource Ink}" Foreground="#F3F5FC"
+ Title="StageCue 0.4" WindowStyle="None" ResizeMode="NoResize" WindowStartupLocation="Manual" Background="{StaticResource Ink}" Foreground="#F3F5FC"
  FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" PreviewKeyDown="Keys">
 <Viewbox Stretch="Uniform">
 <Grid Width="1280" Height="680" Background="{StaticResource Ink}">
@@ -8,7 +8,7 @@
     <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
         <Path Data="M0,4 L13,4 7,14 20,14 9,31 0,31 7,20 -5,20 Z" Fill="{StaticResource Mint}" Margin="5,0,11,0"/>
         <TextBlock Text="StageCue" FontWeight="Bold" FontSize="23"/>
-        <TextBlock Text="0.3" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Mint}" Margin="7,5,0,0"/>
+        <TextBlock Text="0.4" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Mint}" Margin="7,5,0,0"/>
         <Border Background="{StaticResource Line}" Width="1" Height="23" Margin="19,0"/>
     </StackPanel>
     <StackPanel x:Name="LibraryTools" Visibility="Collapsed" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -103,7 +103,7 @@
                 <DockPanel DockPanel.Dock="Top" Height="42" Margin="5,0,3,4">
                     <Button DockPanel.Dock="Right" x:Name="ImportClips" ToolTip="Choose videos, or drop files from Explorer between the thumbnails" Content="+  Clips" Click="AddClips" Padding="12,4" VerticalAlignment="Center" Foreground="{StaticResource Mint}"/>
                     <Button DockPanel.Dock="Right" x:Name="OpenStock" Content="Clip Library" Padding="10,4" Margin="0,0,6,0" VerticalAlignment="Center" Click="OpenLibrary" Background="#24413D" Foreground="{StaticResource Mint}"/>
-                    <TextBlock DockPanel.Dock="Right" x:Name="BoardHint" Text="Click to take live   ·   Drag to reorder" Margin="8,0,13,0" Style="{StaticResource Caption}"/>
+                    <TextBlock DockPanel.Dock="Right" x:Name="BoardHint" MaxWidth="285" Margin="8,0,13,0" Style="{StaticResource Caption}"/>
                     <TextBlock DockPanel.Dock="Left" x:Name="ClipCount" Style="{StaticResource Caption}" Margin="0,0,12,0"/>
                     <TextBlock x:Name="SelectedName" FontSize="18" FontWeight="SemiBold"/>
                 </DockPanel>
@@ -116,6 +116,14 @@
                     <TextBlock x:Name="EmptyText" HorizontalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource Muted}" FontSize="16" IsHitTestVisible="False"/>
                     <Canvas IsHitTestVisible="False">
                         <Border x:Name="Insertion" Background="{StaticResource Mint}" Width="5" Height="118" CornerRadius="2" Visibility="Collapsed"/>
+                        <Border x:Name="OverlayTarget" Visibility="Collapsed" BorderThickness="3" CornerRadius="7" Background="#2518272F">
+                            <Grid ClipToBounds="True">
+                                <Image x:Name="OverlayStill" Stretch="UniformToFill" Opacity=".5" Margin="2,2,2,29"/>
+                                <Border Background="{StaticResource Ink}" CornerRadius="5" Padding="8,4" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock x:Name="OverlayLabel" FontSize="13" FontWeight="SemiBold"/>
+                                </Border>
+                            </Grid>
+                        </Border>
                     </Canvas>
                 </Grid>
             </DockPanel>
@@ -127,14 +135,20 @@
             <StackPanel>
                 <Button x:Name="Go" Content="▶   NEXT CUE" Click="Advance" Style="{StaticResource Primary}" Height="43" FontSize="16"/>
                 <Button x:Name="Dark" Content="Blackout" Click="Blackout" Background="#3C2934" Foreground="{StaticResource Red}" Height="36" FontSize="15" Margin="0,7,0,11"/>
-                <Button x:Name="FadeStyle" Click="SwitchFade" Content="Crossfade   ⇄" Padding="10,4" ToolTip="Switch between crossfade and dip through black"/>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="9*"/><ColumnDefinition Width="11*"/></Grid.ColumnDefinitions>
+                    <Button x:Name="Crossfade" Click="SelectFade" Content="Crossfade" Padding="2,4" Margin="0,0,2,0" FontSize="13"
+                            ToolTip="Fade the next scene in as the current scene fades out"/>
+                    <Button x:Name="ThroughBlack" Grid.Column="1" Click="SelectFade" Content="Through black" Padding="2,4" Margin="2,0,0,0" FontSize="13"
+                            ToolTip="Fade out to black, then fade in the next scene"/>
+                </Grid>
                 <DockPanel Margin="0,7,0,0"><TextBlock Text="Duration" Style="{StaticResource Caption}"/><TextBlock x:Name="SecondsText" TextAlignment="Right" FontWeight="SemiBold"/></DockPanel>
                 <Slider x:Name="Duration" Maximum="8" TickFrequency=".1" IsSnapToTickEnabled="True" ValueChanged="Adjust"/>
             </StackPanel>
         </Border>
         <Border Grid.Row="1" Style="{StaticResource Panel}" Margin="0,12,0,0" Padding="14,12">
             <StackPanel>
-                <TextBlock Text="VISUAL LAYERS" Style="{StaticResource Caption}" Margin="0,0,0,7"/>
+                <TextBlock Text="GLOBAL EFFECTS" Style="{StaticResource Caption}" Margin="0,0,0,7"/>
                 <DockPanel><TextBlock Text="Glow"/><TextBlock x:Name="GlowPct" TextAlignment="Right"/></DockPanel>
                 <Slider x:Name="Glow" Maximum="1" ValueChanged="Adjust" Margin="0,0,0,5"/>
                 <DockPanel><TextBlock Text="Brightness"/><TextBlock x:Name="LightPct" TextAlignment="Right"/></DockPanel>
@@ -146,7 +160,10 @@
         <Border Grid.Row="2" Style="{StaticResource Panel}" Margin="0,12,0,0" Padding="14,12">
             <StackPanel>
                 <TextBlock Text="AUDIO REACTION" Style="{StaticResource Caption}"/>
-                <CheckBox x:Name="Reactive" Content="Pulse glow + brightness" Margin="0,12,0,9" Click="React"/>
+                <DockPanel Margin="0,6,0,6">
+                    <Button x:Name="EffectButton" Content="Effects…" Click="EditEffects" DockPanel.Dock="Right" Padding="10,4" MinHeight="26" FontSize="13" Foreground="{StaticResource Mint}"/>
+                    <CheckBox x:Name="Reactive" Content="Enabled" VerticalAlignment="Center" Click="React"/>
+                </DockPanel>
                 <DockPanel><TextBlock x:Name="SensePct" DockPanel.Dock="Right"/><TextBlock Text="Sensitivity" Foreground="{StaticResource Muted}"/></DockPanel>
                 <Slider x:Name="Sensitivity" Maximum="6" ValueChanged="Adjust"/>
                 <Border Background="{StaticResource Line}" Height="6" CornerRadius="3" Margin="0,7"><Border HorizontalAlignment="Left" x:Name="Meter" Background="{StaticResource Mint}" CornerRadius="3"/></Border>

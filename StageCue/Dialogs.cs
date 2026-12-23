@@ -130,6 +130,7 @@ public sealed class Mapper : Sheet
         {
             var s = show.Songs[i]; var label = $"{i + 1:00}  {s.Name}";
             options.Add(new("Next in song  /  " + label, Command.SongNext, s.Id));
+            if (s.Track != null) options.Add(new("Start backing  /  " + label, Command.StartBacking, s.Id));
             for (int j = 0; j < s.Clips.Count; j++)
             {
                 var c = s.Clips[j]; options.Add(new($"Cue  /  {label}  /  {j + 1:00}  {c.Name}", Command.Cue, c.Id));
@@ -140,7 +141,7 @@ public sealed class Mapper : Sheet
             if (editing == null) return;
             data.Bindings.Remove(editing); changed(); Reset();
         }));
-        Label("Action • Next in song holds at the last clip");
+        Label("Start backing plays the assigned song from the beginning and replaces current audio.");
         action = Add(new ComboBox { ItemsSource = options, SelectedIndex = 0, MaxDropDownHeight = 240 });
         prompt = Label("", "Mint");
         learn = Btn("Learn input", () =>
@@ -192,6 +193,11 @@ public sealed class Mapper : Sheet
         action.SelectedIndex = 5;
         Arm(); Learn("Ch 2  Note 61"); Apply();
         check(data.Bindings.Count == count + 1 && data.Bindings.Last() == new Mapping("Ch 2  Note 61", Command.SongNext, data.Songs.First().Id), "mapper edits to MIDI song advance");
+        list.SelectedIndex = count;
+        action.SelectedItem = options.First(o => o.Action == Command.StartBacking);
+        Arm(); Learn("Ch 2  Note 62"); Apply();
+        check(data.Bindings.Last() == new Mapping("Ch 2  Note 62", Command.StartBacking, data.Songs.First().Id)
+            && !options.Any(o => o.Action == Command.StartBacking && o.Id == data.Songs.Last().Id), "mapper offers backing start only for songs with audio");
         list.SelectedIndex = count;
         Body.Children.OfType<WrapPanel>().SelectMany(r => r.Children.OfType<Button>()).First(b => (string)b.Content == "Remove selected").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         check(data.Bindings.Count == count, "mapper removes binding");

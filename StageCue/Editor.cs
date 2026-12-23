@@ -16,6 +16,7 @@ public partial class Desk
         scrollBySong.Clear(); displayed = null; ClipScroll.ScrollToTop();
         initializing = true; show = data; selected = show.Songs.FirstOrDefault(); dirty = false;
         transport = new(mixer, show, Status);
+        pulse = default;
         lastLive = lastStandby = null;
         Duration.Value = show.Seconds; Glow.Value = show.Glow; Light.Value = show.Light;
         Lines.Value = show.Lines; Sensitivity.Value = show.Sensitivity; Reactive.IsChecked = show.Reactive;
@@ -146,7 +147,7 @@ public partial class Desk
         var dlg = new Sheet(this, item is Song ? "Edit song" : "Edit clip");
         var name = dlg.Add(new TextBox { Text = item.Name, MaxLength = 100 });
         var loop = new CheckBox { Content = "Loop this clip", IsChecked = (item as Clip)?.Loop, Margin = new(0, 10, 0, 2) };
-        var clear = new CheckBox { Content = "Detach backing track", Margin = new(0, 8, 0, 2) };
+        var clear = new CheckBox { Content = "Detach backing track and remove its start bindings", Margin = new(0, 8, 0, 2) };
         if (item is Clip clip)
         {
             dlg.Add(loop); dlg.Label(clip.File);

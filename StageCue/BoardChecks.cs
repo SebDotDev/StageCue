@@ -61,13 +61,41 @@ public partial class Desk
             Down(4); Up(Pt(6)); Unchanged("large release displacement cancels without move event");
             Down(1); Move(Pt(7)); ClipZone.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) { RoutedEvent = Mouse.LostMouseCaptureEvent });
             Up(Pt(1)); Unchanged("lost capture cancels without firing");
+            Down(3); Move(Pt(2));
+            check(overlay == order[2] && OverlayTarget.IsVisible && OverlayStill.Source != null &&
+                !Insertion.IsVisible && insertSlot < 0, "center hover previews an overlay instead of a move");
+            Snapshot(Path.ChangeExtension(path, "overlay.png"));
+            Move(Pt(2, .12));
+            check(overlay == null && Insertion.IsVisible && !OverlayTarget.IsVisible, "leaving center restores reorder marker");
+            Move(Pt(2)); CancelPointer(); Up(Pt(2));
+            check(order[2].Layers.Count == 0 && !OverlayTarget.IsVisible, "cancel clears overlay without changing target");
+            Drag(3, Pt(2));
+            Unchanged("overlay preserves running order, live deck and standby");
+            check(order[2].Layers.Single() == Layer.FromClip(order[3]) && order[3].Layers.Count == 0,
+                "center drop copies only the original video at half opacity");
+            var menu = OverlayMenu(tiles[2].Frame, order[2]);
+            var group = menu.Items.OfType<MenuItem>().Single(m => m.Header is TextBlock name && name.Text == other.Name);
+            ((MenuItem)group.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            check(order[2].Layers.Last().File == other.Clips[0].File && selected == song, "add overlay from another song without browsing");
+            Drag(5, Pt(2)); Drag(6, Pt(2));
+            check(order[2].Layers.Count == Layer.Limit && order[2].Layers.Last().File == order[5].File &&
+                song.Clips.SequenceEqual(order) && Clean(), "reject a fourth overlay without moving or cueing");
+            Drag(3, Pt(1));
+            await until(() => transport.Standby?.Ready == true);
+            check(Clean() && transport.Standby != next && transport.Standby!.Current, "adding to Next reloads the complete scene");
+            Drag(1, Pt(0));
+            check(Clean() && !live.Current && live.Clip.Layers.Single().File == order[1].File, "drop on Live waits for a retake");
+            SaveNow();
+            check(StageCue.Show.Load(show.Manifest).Cues.ElementAt(2).Layers.SequenceEqual(order[2].Layers), "overlay drop persists in original order");
+            foreach (var item in order) item.Layers = [];
+            Changed();
             Drag(1, Pt(7, .9));
             await until(() => transport.Standby?.Ready == true);
             check(Clean() && song.Clips.Last() == order[1] && transport.Standby?.Clip == order[2] && show.Next(live.Clip) == order[2], "drag forward to end refreshes preloaded Next without replacing live");
             Drag(7, Pt(1, .15));
             await until(() => transport.Standby?.Ready == true);
             check(Clean() && song.Clips.SequenceEqual(order) && transport.Standby?.Clip == order[1], "backward drop restores order and standby");
-            Drag(0, Pt(3, .7));
+            Drag(0, Pt(3, .8));
             await until(() => transport.Standby?.Ready == true);
             check(Clean() && song.Clips[3] == live.Clip && transport.Standby?.Clip == order[4], "moving the live clip preserves playback and updates its successor");
             Drag(3, Pt(7, .95)); await until(() => transport.Standby?.Ready == true);
@@ -88,7 +116,7 @@ public partial class Desk
             await until(() => transport.Mixing && transport.B > 0);
             check(transport.A > 0 && transport.Standby?.Clip == song.Clips[6] && transport.Blend < 1, "thumbnail click runs configured crossfade to a nonadjacent clip");
             await until(() => transport.Live?.Clip == song.Clips[6] && transport.Standby?.Ready == true);
-            SwitchFade(this, new()); Blackout(this, new());
+            ThroughBlack.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Blackout(this, new());
             await until(() => transport.Master == 0);
             Click(3);
             await until(() => transport.Mixing && transport.Blend > .52);

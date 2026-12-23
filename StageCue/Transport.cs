@@ -3,8 +3,8 @@ namespace StageCue;
 // The current slot is never replaced until the other slot has a GPU texture.
 public sealed class Transport(Mixer mixer, Show show, Action<string> status) : IDisposable
 {
-    public Deck? Live { get; private set; }
-    public Deck? Standby { get; private set; }
+    public Scene? Live { get; private set; }
+    public Scene? Standby { get; private set; }
     public bool Mixing { get; private set; }
     public bool Black { get; private set; }
     public bool Waiting { get; private set; }
@@ -17,15 +17,17 @@ public sealed class Transport(Mixer mixer, Show show, Action<string> status) : I
     {
         if (Mixing) return;
         Waiting = false;
-        if (Standby?.Clip == clip && Standby?.Error == null) return;
-        Standby?.Dispose(); Standby = clip == null ? null : new(clip, show.PathOf(clip.File));
+        if (Standby is { Current: true, Error: null } && Standby.Clip == clip) return;
+        Standby?.Dispose(); Standby = clip == null ? null : new(clip, show.PathOf);
     }
     public void Refresh() => Prepare(show.Next(Live?.Clip));
     public void Request(Clip? clip, double now)
     {
         if (Mixing) { status("Transition in progress"); return; }
         if (clip == null) { status("End of sequence • select a cue to continue"); return; }
-        if (!show.Cues.Contains(clip) || !File.Exists(show.PathOf(clip.File))) { status("Unavailable • " + clip.File); return; }
+        if (!show.Cues.Contains(clip)) { status("Unavailable • " + clip.File); return; }
+        var missing = clip.Files.FirstOrDefault(f => !File.Exists(show.PathOf(f)));
+        if (missing != null) { status("Unavailable • " + missing); return; }
         Prepare(clip);
         Waiting = true; timeout = now + 3;
         if (Standby?.Ready == true) Take(now); else status("Loading • " + clip.Name);
@@ -33,7 +35,7 @@ public sealed class Transport(Mixer mixer, Show show, Action<string> status) : I
     void Take(double now)
     {
         Waiting = false;
-        if (Standby == null || !Standby.Ready || !File.Exists(Standby.Path)) { status("Cue blocked • check media"); return; }
+        if (Standby == null || !Standby.Ready || Standby.Clip.Files.Any(f => !File.Exists(show.PathOf(f)))) { status("Cue blocked • check media"); return; }
         Standby.Play(now); Mixing = true;
         mixStart = now; mixTime = Live == null ? 0 : show.Seconds; dip = show.Dip;
         if (mixTime == 0) Finish();
@@ -79,6 +81,6 @@ public sealed class Transport(Mixer mixer, Show show, Action<string> status) : I
         }
         Master = (float)(blackFrom + ((Black ? 0 : 1) - blackFrom) * Fade.Progress(now, blackStart, blackTime));
     }
-    public void Draw(Surface screen, float pulse) => screen.Render(mixer, Live?.Image, Standby?.Image, A, B, show, pulse, Master);
+    public void Draw(Surface screen, AudioLevels pulse) => screen.Render(mixer, Live?.Image, Standby?.Image, A, B, show, pulse, Master);
     public void Dispose() { Live?.Dispose(); Standby?.Dispose(); }
 }

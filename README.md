@@ -1,6 +1,6 @@
 # StageCue
 
-**Live video cues for Windows x64 · Version 0.3**
+**Live video cues for Windows x64 · Version 0.4**
 
 StageCue lets one operator run concert visuals from a laptop. Pick a song, see its clips in running order, and take a video live with a click, a key or a MIDI pad. The console shows **Live** and **Next** side by side. A separate projector window shows only the mixed picture.
 
@@ -38,14 +38,40 @@ Try this first. Click **Equinox** to see its two clips while **Ion Bloom** keeps
 
 1. Choose **New** to create a show folder or **Save copy** to adapt the demo. Add songs with **+ Song**.
 2. Select a song. Use **+ Clips** or drop files from Explorer into the two-row grid. Start with H.264 MP4 files at 1080p or below. StageCue copies imports into the show's `Media` folder.
-3. Drag a thumbnail to the mint insertion line. Drop on the right half of the last tile to move it to the end. Scroll for more clips. Reordering preserves the playing clip and its bindings, and updates the preloaded successor. Use **···** to rename, remove or change looping.
+3. To reorder, drag a thumbnail to the left or right edge of a tile and drop at the mint insertion line. Drop at the right edge of the last tile to move it to the end. Reordering preserves the playing clip and its bindings, and updates the preloaded successor. Use **···** to rename, remove or change looping.
 4. Set **Crossfade** or **Through black** and a duration of **0–8 seconds**. For a timed cue, wait for **READY**. A direct take can take up to three seconds to load. A failed load leaves the current picture in place. Wait for a mix to finish before requesting the next one.
+
+**Crossfade** brings the next scene up underneath the outgoing scene as it fades away. Both keep playing throughout the transition. **Through black** fades the current scene to black before revealing the next one. The mint button shows the selected mode. Set a duration above zero to see the fade.
+
+### Stack layers in a scene
+
+Drag a clip over the **center** of another thumbnail. When **+ Add overlay** appears, release to add the dragged video at 50% opacity. Both clips stay in their original positions. Move to an edge to reorder instead, or press **Esc** to cancel. To add a video from a different song, right-click the destination tile and choose a song and clip.
+
+![Laser Garden over Sun Circuit with the add overlay target highlighted](docs/images/overlay.png)
+
+Each clip tile is a scene. Click **Layers** on its thumbnail to open a private, muted preview. The original clip stays at the bottom. Add up to three overlays from other clips in the show or use **+ From file** for H.264 video, transparent PNG or JPEG. Choosing a clip uses its original video. Its own layers stay separate.
+
+Choose a layer to move it up or down, set opacity, resize it or adjust its position. The first row is in front. Try **Screen** to blend bright lines over a dark background, **Add** for stronger highlights or **Normal** for a logo. The stack uses the base video's aspect ratio. Each video can loop independently.
+
+Click **Apply layers** and save the show. If the clip is live, take it again to show the new stack. Transitions and blackout affect the whole picture. Rehearse layered transitions on the show computer because every video needs its own decoder.
 
 ### Keyboard, MIDI and audio
 
 In **Key & MIDI mapper**, select a MIDI device if needed. Choose **New binding → action → Learn input**, press a single key, MIDI note or momentary CC button, then **Apply binding → Done** and save. Keep the console in focus. **Next in song** stays inside its assigned song. A CC fires at 64 or above and rearms below 64.
 
-Video audio is muted. Select a song and add a WAV or MP3 backing track with **+ Track**. Stop the current track before starting another. For reactive glow and brightness, use the backing track or select **Live mixer** under **Audio & screens**. Enable capture for that session and adjust sensitivity against the meter. Mixer input feeds analysis only.
+### Backing tracks
+
+Select a song and use **+ Track** to attach an optional WAV or MP3. Use **Replace** to change the file or the song's **···** menu to detach it. Video audio stays muted. Browsing songs and taking video cues leave the backing alone.
+
+To start a specific song from a pad, open **Key & MIDI mapper → New binding → Start backing / [song] → Learn input**. Press a note or momentary CC button, choose **Apply binding → Done** and save the show. Only songs with tracks appear in this action list. Each press starts that song from the beginning and replaces any current backing, even while another song is selected. Replacing a file keeps the binding. Detaching a track removes its start bindings. Use **Play / pause backing** to pause or resume, or **Stop backing** to stop.
+
+### Audio reaction
+
+Open **Audio reaction → Effects…** to preview a mix of glow, brightness, zoom, hue shift, RGB split and ripple. Set each effect's amount and choose **Full**, **Bass**, **Mids** or **Highs**. For example, try the **Bass pulse** preset, then add a little RGB split on the highs. Lower **Release** for snappier changes or raise it for a slower fade. **Classic** restores the original glow and brightness response.
+
+![Private audio reaction preview with six independent band selectors and a silent test beat](docs/images/audio-effects.png)
+
+Preview against the playing backing track, or choose **Live mixer** under **Audio & screens** and enable capture for the session. Mixer input feeds analysis only. **Test beat** works silently in the preview without a track or input device. Choose **Apply & enable** to use the settings throughout the show, adjust **Sensitivity** against the meter and save. The **Toggle audio reaction** binding switches the whole effect mix on or off.
 
 ## Find and preview clips
 
@@ -60,7 +86,7 @@ Open **Clip Library** beside **+ Clips**. Click a result to watch a silent previ
 
 ## Take the show to a venue
 
-**Move the whole show folder**, including `show.json` and `Media\`. Clip paths are relative. Keyboard and MIDI mappings travel with the show. Device selections, favorites and Windows-protected API keys stay on the local PC.
+**Move the whole show folder**, including `show.json` and `Media\`. Clip paths are relative. Keyboard and MIDI mappings travel with the show. Device selections, favorites and Windows-protected API keys stay on the local PC. To open a saved show directly with playback stopped, run `StageCue.exe --show "C:\Shows\My show\show.json"`.
 
 1. Open `show.json` on the show computer. **Check media** checks file presence. Rehearse each clip, loop, transition and backing track offline.
 2. Set Windows to **Extend**. In **Audio & screens**, choose the locked operator display and a different projector display. Apply, click **Project** and confirm the destination.

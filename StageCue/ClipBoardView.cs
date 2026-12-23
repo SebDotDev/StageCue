@@ -4,7 +4,7 @@ public partial class Desk
 {
     const int Columns = 4;
     const double SlotWidth = 177, SlotHeight = 126;
-    const string Instructions = "Click to take live   ·   Drag to reorder";
+    const string Instructions = "Drag to center for overlay  ·  Edge to reorder";
     readonly Dictionary<int, Tile> tiles = [];
     readonly Dictionary<Song, TextBlock> songMarks = [];
     readonly Dictionary<Guid, double> scrollBySong = [];
@@ -45,6 +45,7 @@ public partial class Desk
         SelectedName.Text = selected?.Name ?? "Select a song"; SelectedName.ToolTip = selected?.Name;
         ImportClips.IsEnabled = ImportTrack.IsEnabled = selected != null;
         ImportTrack.Content = selected?.Track == null ? "+ Track" : "Replace";
+        ImportTrack.ToolTip = selected == null ? null : "Set backing for " + selected.Name + " • map Start backing in Key & MIDI mapper";
         int n = selected?.Clips.Count ?? 0;
         ClipCount.Text = $"{n:00}  {(n == 1 ? "CLIP" : "CLIPS")}";
         EmptyText.Text = selected == null ? "Add a song to start a setlist" : n == 0 ? "Drop video files here\nor choose + Clips" : "";
@@ -125,7 +126,7 @@ public partial class Desk
             Background = tileFill,
             BorderBrush = edge,
             Cursor = Cursors.Hand,
-            ToolTip = clip.Name + "  •  " + clip.File
+            ToolTip = clip.Name + "  •  Click to take live. Right-click to add an overlay from any song."
         };
         var grid = new DockPanel();
         frame.Child = grid;
@@ -166,10 +167,23 @@ public partial class Desk
             Child = state
         };
         preview.Children.Add(image); preview.Children.Add(fallback); preview.Children.Add(number); preview.Children.Add(badge);
+        var layers = Sheet.Btn(clip.Layers.Count == 0 ? "Layers" : $"Layers  {clip.Layers.Count + 1}", () => EditLayers(clip));
+        layers.HorizontalAlignment = HorizontalAlignment.Left; layers.VerticalAlignment = VerticalAlignment.Bottom;
+        layers.Margin = new(4); layers.Padding = new(7, 3, 7, 3); layers.MinHeight = 22; layers.FontSize = 11;
+        layers.Background = numberFill; layers.Foreground = BrushOf(clip.Layers.Count == 0 ? "Muted" : "Mint");
+        layers.ToolTip = "Preview and stack videos or images over this clip";
+        layers.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("Visibility") { Source = OpenStock });
+        preview.Children.Add(layers);
         grid.Children.Add(preview);
         var tile = new Tile { Clip = clip, Path = show.PathOf(clip.File), Frame = frame, Badge = badge, State = state, Fallback = fallback, Still = image };
         frame.MouseEnter += (_, _) => { frame.Background = hoverFill; SetMarker(tile); };
         frame.MouseLeave += (_, _) => { frame.Background = tileFill; SetMarker(tile); };
+        frame.MouseRightButtonUp += (_, e) =>
+        {
+            if (library || editing || busy || pressed != null) return;
+            e.Handled = true;
+            OverlayMenu(frame, clip).IsOpen = true;
+        };
         frame.MouseLeftButtonDown += (_, e) =>
         {
             if (library || e.Handled || e.ClickCount != 1 || editing || busy || (!IsActive && !Simulated(e))) return;

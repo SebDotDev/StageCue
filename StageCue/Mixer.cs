@@ -12,14 +12,18 @@ public sealed class Texture : IDisposable
     readonly ID3D11Texture2D texture;
     public readonly ID3D11ShaderResourceView View;
     public readonly int Width, Height;
-    public Texture(Mixer mixer, int w, int h)
+    public readonly ID3D11RenderTargetView? Target;
+    public Texture(Mixer mixer, int w, int h, bool renderTarget = false)
     {
         this.mixer = mixer; Width = w; Height = h;
-        texture = mixer.Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)w, (uint)h, 1, 1, BindFlags.ShaderResource));
+        var flags = BindFlags.ShaderResource;
+        if (renderTarget) flags |= BindFlags.RenderTarget;
+        texture = mixer.Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)w, (uint)h, 1, 1, flags));
+        if (renderTarget) Target = mixer.Device.CreateRenderTargetView(texture);
         View = mixer.Device.CreateShaderResourceView(texture);
     }
     public void Upload(byte[] pixels) => mixer.Context.UpdateSubresource(pixels, texture, 0, (uint)Width * 4);
-    public void Dispose() { View.Dispose(); texture.Dispose(); }
+    public void Dispose() { Target?.Dispose(); View.Dispose(); texture.Dispose(); }
 }
 
 public static class Fade
@@ -50,9 +54,9 @@ public sealed class Mixer : IDisposable
     public readonly ID3D11DeviceContext Context;
     public readonly IDXGIFactory2 Factory;
     readonly ID3D11VertexShader vs;
-    readonly ID3D11PixelShader ps;
+    readonly ID3D11PixelShader ps, compose;
     readonly ID3D11SamplerState sampler;
-    readonly ID3D11Buffer constant;
+    readonly ID3D11Buffer constant, layers;
     public readonly bool Software;
     public Mixer()
     {
@@ -63,14 +67,46 @@ public sealed class Mixer : IDisposable
         Factory = DXGI.CreateDXGIFactory1<IDXGIFactory2>();
         vs = Device.CreateVertexShader(Compile("VS", "vs_4_0"));
         ps = Device.CreatePixelShader(Compile("PS", "ps_4_0"));
+        compose = Device.CreatePixelShader(Compile("Compose", "ps_4_0"));
+        layers = Device.CreateBuffer(96, BindFlags.ConstantBuffer);
+        Context.PSSetConstantBuffer(1, layers);
         sampler = Device.CreateSamplerState(SamplerDescription.LinearClamp);
-        constant = Device.CreateBuffer(48, BindFlags.ConstantBuffer);
+        constant = Device.CreateBuffer(64, BindFlags.ConstantBuffer);
         Context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
         Context.VSSetShader(vs); Context.PSSetShader(ps);
         Context.PSSetSampler(0, sampler); Context.PSSetConstantBuffer(0, constant);
     }
-    struct Uniforms { public Vector4 Mix, Fx, Scale; }
-    public void Draw(ID3D11RenderTargetView view, int w, int h, Texture? a, Texture? b, float wa, float wb, Show? show, float envelope, float brightness)
+    struct Uniforms { public Vector4 Mix, Fx, Scale, Motion; }
+    struct LayerParams { public Vector4 Transform, Options; }
+    struct StackParams { public LayerParams First, Second, Third; }
+    public void Compose(Texture output, Texture background, IReadOnlyList<(Layer Layer, Deck Source)> stack)
+    {
+        var c = Context;
+        LayerParams Bind(int i)
+        {
+            if (i >= stack.Count) return default;
+            var (layer, deck) = stack[i];
+            var image = deck.Image!;
+            c.PSSetShaderResource((uint)i + 1, image.View);
+            float ratio = (float)output.Width / output.Height * image.Height / image.Width;
+            return new()
+            {
+                Transform = new(Math.Max(1, ratio) / layer.Size, Math.Max(1, 1 / ratio) / layer.Size, layer.X, layer.Y),
+                Options = new(layer.Opacity, (int)layer.Blend, layer.IsStill ? 1 : 0, 0)
+            };
+        }
+        var data = new StackParams { First = Bind(0), Second = Bind(1), Third = Bind(2) };
+        c.UpdateSubresource(in data, layers);
+        c.PSSetShader(compose);
+        c.RSSetViewport(0, 0, output.Width, output.Height);
+        c.OMSetRenderTargets(output.Target!);
+        c.PSSetShaderResource(0, background.View);
+        c.Draw(3, 0);
+        c.PSUnsetShaderResources(0, 4);
+        c.UnsetRenderTargets();
+        c.PSSetShader(ps);
+    }
+    public void Draw(ID3D11RenderTargetView view, int w, int h, Texture? a, Texture? b, float wa, float wb, Show? show, AudioLevels levels, float brightness)
     {
         var c = Context;
         Vector2 Fit(Texture? tex)
@@ -80,10 +116,14 @@ public sealed class Mixer : IDisposable
             return new(Math.Max(1, ratio), Math.Max(1, 1 / ratio));
         }
         var sa = Fit(a); var sb = Fit(b);
+        var effect = show?.Reactive == true ? show.Effects : null;
         var u = new Uniforms
         {
             Mix = new(a == null ? 0 : wa, b == null ? 0 : wb, (float)(show?.Light ?? 1), brightness),
-            Fx = new((float)(show?.Glow ?? 0), (float)(show?.Lines ?? 0), show?.Reactive == true ? envelope : 0, h),
+            Fx = new((float)(show?.Glow ?? 0), (float)(show?.Lines ?? 0),
+                effect?.Glow.Evaluate(levels) ?? 0, effect?.Brightness.Evaluate(levels) ?? 0),
+            Motion = effect == null ? default : new(effect.Zoom.Evaluate(levels), effect.Hue.Evaluate(levels),
+                effect.Split.Evaluate(levels), effect.Ripple.Evaluate(levels)),
             Scale = new(sa.X, sa.Y, sb.X, sb.Y)
         };
         c.UpdateSubresource(in u, constant);
@@ -96,7 +136,7 @@ public sealed class Mixer : IDisposable
     public void Dispose()
     {
         Context.ClearState(); Context.Flush();
-        vs.Dispose(); ps.Dispose(); sampler.Dispose(); constant.Dispose();
+        vs.Dispose(); ps.Dispose(); compose.Dispose(); sampler.Dispose(); constant.Dispose(); layers.Dispose();
         Context.Dispose(); Factory.Dispose(); Device.Dispose();
     }
 }
@@ -120,7 +160,7 @@ public sealed class Surface : HwndHost
     ID3D11RenderTargetView? view;
     int width, height;
     public int Frames { get; private set; }
-    public void Render(Mixer mixer, Texture? a, Texture? b, float wa, float wb, Show? show, float env, float brightness)
+    public void Render(Mixer mixer, Texture? a, Texture? b, float wa, float wb, Show? show, AudioLevels env, float brightness)
     {
         if (Handle == 0 || !GetClientRect(Handle, out var r) || r.Right < 1 || r.Bottom < 1) return;
         if (chain == null || width != r.Right || height != r.Bottom)
