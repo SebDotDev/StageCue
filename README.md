@@ -1,12 +1,16 @@
 # StageCue
 
-**Live video cues for Windows x64 · Version 0.4**
+**Live video cues for Windows x64 · Version 0.4.1**
+
+**[Download StageCue for Windows x64](https://github.com/SebDotDev/StageCue/releases/latest/download/StageCue-Setup-x64.exe)** · [Release notes and SHA-256](https://github.com/SebDotDev/StageCue/releases/latest)
+
+Run **StageCue-Setup-x64.exe** to install for your Windows account. Setup adds desktop and Start menu shortcuts and opens the demo. The installer includes the .NET runtime, hand tracking models and 24 gold astronaut and space loops. Windows may show an unknown publisher warning because the installer is unsigned. Keep personal shows outside the installation folder.
 
 StageCue lets one operator run concert visuals from a laptop. Pick a song, see its clips in running order, and take a video live with a click, a key or a MIDI pad. The console shows **Live** and **Next** side by side. A separate projector window shows only the mixed picture.
 
 ![StageCue console with Ion Bloom live, Tidal Ring ready and eight numbered clips in First Light](docs/images/console.png)
 
-## Run the demo
+## Run from source
 
 Use a Windows x64 desktop with Media Foundation, H.264 support and Direct3D 11. Install Git and the **[.NET 10 SDK for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)**. SDK **10.0.405** matches the checked-in package lock. The first restore needs access to NuGet or a populated package cache.
 

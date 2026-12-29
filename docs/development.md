@@ -2,6 +2,18 @@
 
 Run commands from the repository root in PowerShell. The [main guide](../README.md) covers setup and the demo. The [project](../StageCue/StageCue.csproj) targets WPF on .NET 10 for `win-x64`. [global.json](../global.json) prefers SDK 10.0.405. The [lock file](../StageCue/packages.lock.json) includes the SDK's linker tooling. If locked restore reports a version mismatch, check `dotnet --version` in the checkout and install the matching SDK.
 
+## Windows installer
+
+Use PowerShell 7, the .NET SDK and [NSIS 3](https://nsis.sourceforge.io/Download) on a Windows x64 machine. Run the diagnostics before packaging. From the repository root, build with the compiler on PATH or pass its full path.
+
+```powershell
+.\scripts\Build-Installer.ps1 -MakeNSIS 'C:\Program Files (x86)\NSIS\makensis.exe'
+```
+
+The script publishes into a fresh staging directory and produces `artifacts\release\StageCue-Setup-x64.exe` and its SHA-256 checksum. It includes the demo, licenses, hand models, quick guide and the 24 files listed in `Loops/concert.json`. Keep local show directories and custom library catalogs separate.
+
+Run setup to install under `%LOCALAPPDATA%\Programs\StageCue`. Close StageCue first when upgrading. Setup creates shortcuts and launches the app. For unattended tests use `/S` to suppress the interface and launch. To test another install path on a clean account, place `/D=F:\Test Folder\StageCue` last without enclosing quotes. Uninstall from Windows Installed apps or run `Uninstall.exe` in that folder.
+
 ## Diagnostics
 
 [The test script](../scripts/Test-StageCue.ps1) performs a locked restore, builds Release and waits for both diagnostic processes to finish. Use an interactive Windows desktop with a writable checkout. The application is a GUI executable. Its exit code and log file report each result.
