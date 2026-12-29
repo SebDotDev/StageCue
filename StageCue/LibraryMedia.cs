@@ -13,6 +13,8 @@ public partial class Desk
         AddLabel.Text = selected == null ? "Select a song" : "＋  Add to " + selected.Name;
         AddResult.ToolTip = selected == null ? "Select a song" : $"Append to {show.Songs.IndexOf(selected) + 1:00}   •   {selected.Name}";
         AddResult.IsEnabled = selected != null && chosen != null && !importing;
+        UseSong.IsEnabled = !importing && LibrarySong != null;
+        UseSong.Content = show.Songs.Any(song => song.Name == LibrarySong) ? "Show in setlist" : "+ Add full song";
         LibrarySave.IsEnabled = !importing; ImportClips.IsEnabled = selected != null && !importing;
         AbortMedia.IsEnabled = silent != null || mediaCancel != null;
         AbortMedia.Content = mediaCancel != null ? "Cancel" : "Stop";
@@ -39,7 +41,7 @@ public partial class Desk
             {
                 silent.Play(now); runningPreview = true; SilentSurface.Visibility = Visibility.Visible;
             }
-            SilentSurface.Render(mixer, silent.Image, null, 1, 0, null, default, 1);
+            SilentSurface.Render(mixer, new(silent.Image, SceneMix.Neutral));
             if (mediaCancel == null) Transfer.Text = $"Playing   {silent.Position:0.0} s   ↻";
         }
         catch
@@ -80,6 +82,34 @@ public partial class Desk
     {
         if (selected != null && chosen != null) _ = Acquire(chosen, selected, selected.Clips.Count);
     }
+    void UseLibrarySong(object s, RoutedEventArgs e)
+    {
+        if (!library || busy || importing || editing || LibrarySong is not string title) return;
+        Dialog(() =>
+        {
+            if (show.Songs.Find(x => x.Name == title) is Song existing)
+            {
+                Browse(existing);
+                HideLibrary(s, e);
+                return;
+            }
+            var items = stock.InstalledLoops(title);
+            if (items.Count == 0) { Note("This collection is unavailable."); return; }
+            if (Demo && (!Confirm("Create a working copy of the demo before adding the song?") || !CopyNow())) return;
+            StopMedia();
+            var clips = CopyFiles(() => items.Select(item => new Clip
+            {
+                Name = item.Title, File = show.Import(stock.LoopFile(item.By)), Credit = item.By
+            }).ToList());
+            var song = new Song { Name = title, Clips = clips };
+            show.Songs.Add(song);
+            Dirty();
+            if (!transport.Waiting && !transport.Mixing) transport.Refresh();
+            Browse(song);
+            HideLibrary(s, e);
+            Status($"{title} • {clips.Count} loops added • Save to keep this song");
+        });
+    }
     bool CurrentImport(Show original, string manifest, Song destination, Guid[] prior)
     {
         return library && !closed && show == original && show.Manifest == manifest && show.Songs.Contains(destination)
@@ -108,7 +138,7 @@ public partial class Desk
         var cts = mediaCancel = new();
         importing = !preview;
         SelectResult(item);
-        Transfer.Text = preview ? "Loading preview…" : "Downloading…";
+        Transfer.Text = preview ? "Loading preview…" : item.Offline ? "Copying…" : "Downloading…";
         if (song != null) Status($"Adding {item.Title} to {song.Name} at {index + 1:00}…");
         bool ownFile = false;
         try

@@ -18,14 +18,39 @@
         <Button Content="←   Back to console" Click="HideLibrary" Style="{StaticResource Primary}" Margin="4,0"/>
     </StackPanel>
     <StackPanel x:Name="DeskTools" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-        <Button Content="New" Click="NewShow" Margin="4,0"/>
-        <Button Content="Open" Click="OpenShow" Margin="4,0"/>
-        <Button Content="Save" Click="Save" Margin="4,0"/>
-        <Button Content="Save copy" Click="CopyShow" Margin="4,0"/>
-        <Button Content="Demo" Click="LoadDemo" Margin="4,0"/>
+        <Menu x:Name="TopMenu" Background="Transparent" VerticalAlignment="Center" FontFamily="Segoe UI" FontSize="14">
+            <Menu.Resources><ResourceDictionary Source="ConsoleMenu.xaml"/></Menu.Resources>
+            <MenuItem x:Name="FileMenu" Header="File" AutomationProperties.Name="File">
+                <MenuItem.Icon><Path Data="M1.5,5 V3 H7 L9,5 H16.5 V15 H1.5 Z M1.5,7.5 H16.5"/></MenuItem.Icon>
+                <MenuItem Header="New show" Click="NewShow">
+                    <MenuItem.Icon><Path Data="M3,16 V2 H10 L15,7 V16 Z M10,2 V7 H15 M7,11 H11 M9,9 V13"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Open show" Click="OpenShow">
+                    <MenuItem.Icon><Path Data="M1.5,15 V3 H7 L9,5 H15 V8 M1.5,15 L4,8 H17 L14.5,15 Z"/></MenuItem.Icon>
+                </MenuItem>
+                <Separator/>
+                <MenuItem x:Name="SaveItem" Header="Save" Click="Save" InputGestureText="Ctrl+S">
+                    <MenuItem.Icon><Path Data="M2,2 H12 L16,6 V16 H2 Z M6,2 V7 H12 V2 M6,16 V11 H12 V16"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Save copy" Click="CopyShow">
+                    <MenuItem.Icon><Path Data="M6,6 H16 V16 H6 Z M3,12 H2 V2 H12 V3"/></MenuItem.Icon>
+                </MenuItem>
+                <Separator/>
+                <MenuItem Header="Load demo" Click="LoadDemo">
+                    <MenuItem.Icon><Path Data="M1.5,3 H16.5 V15 H1.5 Z M7,6 L12,9 7,12 Z"/></MenuItem.Icon>
+                </MenuItem>
+            </MenuItem>
+            <MenuItem x:Name="SetupMenu" Header="Setup" AutomationProperties.Name="Setup">
+                <MenuItem.Icon><Path Data="M2,5 H5 M9,5 H16 M2,13 H10 M14,13 H16 M5,5 A2,2 0 1 1 9,5 A2,2 0 1 1 5,5 M10,13 A2,2 0 1 1 14,13 A2,2 0 1 1 10,13"/></MenuItem.Icon>
+                <MenuItem Header="Key &amp; MIDI mapper" Click="MapInputs">
+                    <MenuItem.Icon><Path Data="M1.5,3 H16.5 V15 H1.5 Z M6.5,3 V15 M11.5,3 V15 M5,3 V9 H8 V3 M10,3 V9 H13 V3"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Audio &amp; screens" Click="Setup">
+                    <MenuItem.Icon><Path Data="M1.5,2.5 H16.5 V13 H1.5 Z M9,13 V16 M6,16 H12 M5,7.5 V9 M9,5 V10 M13,7 V8.5"/></MenuItem.Icon>
+                </MenuItem>
+            </MenuItem>
+        </Menu>
         <Border Background="{StaticResource Line}" Width="1" Height="23" Margin="13,0"/>
-        <Button Content="Key &amp; MIDI mapper" Click="MapInputs" Margin="4,0"/>
-        <Button Content="Audio &amp; screens" Click="Setup" Margin="4,0"/>
         <Button x:Name="Project" Content="Project" Click="Projection" Margin="4,0" Foreground="{StaticResource Mint}"/>
         <Button Content="✕" Background="Transparent" ToolTip="Close StageCue" Click="ExitApp" Margin="4,0,0,0"/>
     </StackPanel>
@@ -62,8 +87,8 @@
                 <TextBlock x:Name="TrackTitle" Margin="0,9,0,2" FontWeight="SemiBold"/>
                 <TextBlock x:Name="TrackTime" Style="{StaticResource Caption}" Height="20" Margin="0,0,0,8"/>
                 <DockPanel><Button Content="■  Stop" Click="StopAudio" DockPanel.Dock="Right" Width="77" Margin="6,0,0,0"/><Button x:Name="Play" Content="▶   Play" Click="PlayAudio"/></DockPanel>
-                <DockPanel Margin="0,10,0,0"><TextBlock Text="Volume" Foreground="{StaticResource Muted}"/><TextBlock x:Name="VolPct" TextAlignment="Right"/></DockPanel>
-                <Slider x:Name="Gain" Maximum="1" ValueChanged="Adjust"/>
+                <DockPanel Margin="0,10,0,0"><TextBlock Text="Master" Foreground="{StaticResource Muted}"/><TextBlock x:Name="VolPct" TextAlignment="Right"/></DockPanel>
+                <Slider x:Name="Gain" Maximum="1" ValueChanged="Adjust" ToolTip="Backing volume on this PC. Scene levels are a percentage of this master."/>
             </StackPanel>
         </Border>
     </Grid>
@@ -74,6 +99,8 @@
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Height="31" Margin="5,0">
                         <TextBlock x:Name="LiveLabel" Text="●  LIVE" FontWeight="Bold" Foreground="{StaticResource Mint}" Margin="0,0,12,0"/>
+                        <Button x:Name="LiveDraw" Content="Draw" Click="DrawLive" DockPanel.Dock="Right" Margin="8,0,0,0" MinHeight="22" Height="23" Padding="10,2" FontSize="12" Foreground="{StaticResource Mint}" Background="#24413D" ToolTip="Draw directly on the live scene"/>
+                        <TextBlock x:Name="LiveFx" DockPanel.Dock="Right" Style="{StaticResource Caption}" Margin="8,0,0,0"/>
                         <TextBlock x:Name="LiveName" Text="No cue" FontWeight="SemiBold"/>
                     </DockPanel>
                     <DockPanel DockPanel.Dock="Bottom" Height="21" Margin="5,2,5,0">
@@ -83,10 +110,11 @@
                     <local:Surface x:Name="ProgramView"/>
                 </DockPanel>
             </Border>
-            <Border Style="{StaticResource Panel}" Padding="9,2,9,4" Margin="6,0,0,0">
+            <Border x:Name="NextPanel" Style="{StaticResource Panel}" Padding="9,2,9,4" Margin="6,0,0,0">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Height="31" Margin="5,0">
                         <TextBlock Text="NEXT" FontWeight="Bold" Foreground="{StaticResource Gold}" Margin="0,0,12,0"/>
+                        <TextBlock x:Name="NextFx" DockPanel.Dock="Right" Style="{StaticResource Caption}" Margin="8,0,0,0"/>
                         <TextBlock x:Name="NextName" Text="No cue" FontWeight="SemiBold"/>
                     </DockPanel>
                     <DockPanel DockPanel.Dock="Bottom" Height="21" Margin="5,2,5,0">
@@ -101,8 +129,11 @@
             AllowDrop="True" DragEnter="VideoOver" DragOver="VideoOver" DragLeave="VideoLeave" Drop="VideoDrop">
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Height="42" Margin="5,0,3,4">
-                    <Button DockPanel.Dock="Right" x:Name="ImportClips" ToolTip="Choose videos, or drop files from Explorer between the thumbnails" Content="+  Clips" Click="AddClips" Padding="12,4" VerticalAlignment="Center" Foreground="{StaticResource Mint}"/>
+                    <Button DockPanel.Dock="Right" x:Name="ImportClips" ToolTip="Choose videos or images, or drop files from Explorer between thumbnails" Content="+  Clips" Click="AddClips" Padding="12,4" VerticalAlignment="Center" Foreground="{StaticResource Mint}"/>
                     <Button DockPanel.Dock="Right" x:Name="OpenStock" Content="Clip Library" Padding="10,4" Margin="0,0,6,0" VerticalAlignment="Center" Click="OpenLibrary" Background="#24413D" Foreground="{StaticResource Mint}"/>
+                    <Button DockPanel.Dock="Right" x:Name="SongFx" Content="Song FX" Click="EditSongEffects" Visibility="{Binding Visibility, ElementName=OpenStock}" Padding="10,4" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <Button DockPanel.Dock="Right" x:Name="QuickDraw" Content="Draw" Click="DrawLive" Visibility="{Binding Visibility, ElementName=OpenStock}" Padding="10,4" Margin="0,0,6,0" VerticalAlignment="Center" Background="#24413D" Foreground="{StaticResource Mint}" ToolTip="Open the drawing pad for the live scene"/>
+                    <Button DockPanel.Dock="Right" x:Name="EditScenes" Content="Edit scenes" Click="OpenSceneEditor" Visibility="{Binding Visibility, ElementName=OpenStock}" Style="{StaticResource Primary}" Padding="12,5" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="Draw, add particles or adjust audio and visuals across this song"/>
                     <TextBlock DockPanel.Dock="Right" x:Name="BoardHint" MaxWidth="285" Margin="8,0,13,0" Style="{StaticResource Caption}"/>
                     <TextBlock DockPanel.Dock="Left" x:Name="ClipCount" Style="{StaticResource Caption}" Margin="0,0,12,0"/>
                     <TextBlock x:Name="SelectedName" FontSize="18" FontWeight="SemiBold"/>
@@ -131,7 +162,7 @@
     </Grid>
     <Grid Grid.Column="2" x:Name="TransportTools">
         <Grid.RowDefinitions><RowDefinition Height="194"/><RowDefinition Height="206"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-        <Border Style="{StaticResource Panel}" Padding="13,12,13,8">
+        <Border x:Name="CuePanel" Style="{StaticResource Panel}" Padding="13,12,13,8">
             <StackPanel>
                 <Button x:Name="Go" Content="▶   NEXT CUE" Click="Advance" Style="{StaticResource Primary}" Height="43" FontSize="16"/>
                 <Button x:Name="Dark" Content="Blackout" Click="Blackout" Background="#3C2934" Foreground="{StaticResource Red}" Height="36" FontSize="15" Margin="0,7,0,11"/>
@@ -146,9 +177,9 @@
                 <Slider x:Name="Duration" Maximum="8" TickFrequency=".1" IsSnapToTickEnabled="True" ValueChanged="Adjust"/>
             </StackPanel>
         </Border>
-        <Border Grid.Row="1" Style="{StaticResource Panel}" Margin="0,12,0,0" Padding="14,12">
+        <Border x:Name="DefaultsPanel" Grid.Row="1" Style="{StaticResource Panel}" Margin="0,12,0,0" Padding="14,12">
             <StackPanel>
-                <TextBlock Text="GLOBAL EFFECTS" Style="{StaticResource Caption}" Margin="0,0,0,7"/>
+                <TextBlock Text="SHOW DEFAULTS" Style="{StaticResource Caption}" Margin="0,0,0,7"/>
                 <DockPanel><TextBlock Text="Glow"/><TextBlock x:Name="GlowPct" TextAlignment="Right"/></DockPanel>
                 <Slider x:Name="Glow" Maximum="1" ValueChanged="Adjust" Margin="0,0,0,5"/>
                 <DockPanel><TextBlock Text="Brightness"/><TextBlock x:Name="LightPct" TextAlignment="Right"/></DockPanel>
@@ -157,72 +188,77 @@
                 <Slider x:Name="Lines" Maximum="1" ValueChanged="Adjust"/>
             </StackPanel>
         </Border>
+        <Border Grid.Row="1" x:Name="PadOptions" Style="{StaticResource Panel}" Margin="0,76,0,0" Padding="12,5" Visibility="Collapsed">
+            <StackPanel x:Name="PadSliders"/>
+        </Border>
         <Border Grid.Row="2" Style="{StaticResource Panel}" Margin="0,12,0,0" Padding="14,12">
             <StackPanel>
                 <TextBlock Text="AUDIO REACTION" Style="{StaticResource Caption}"/>
                 <DockPanel Margin="0,6,0,6">
-                    <Button x:Name="EffectButton" Content="Effects…" Click="EditEffects" DockPanel.Dock="Right" Padding="10,4" MinHeight="26" FontSize="13" Foreground="{StaticResource Mint}"/>
-                    <CheckBox x:Name="Reactive" Content="Enabled" VerticalAlignment="Center" Click="React"/>
+                    <Button x:Name="EffectButton" Content="Show FX…" Click="EditEffects" DockPanel.Dock="Right" Padding="10,4" MinHeight="26" FontSize="13" Foreground="{StaticResource Mint}" ToolTip="Edit default levels, picture and audio effects for the show"/>
+                    <CheckBox x:Name="Reactive" Content="Master" VerticalAlignment="Center" Click="React" ToolTip="Switch audio reaction on or off for every scene"/>
                 </DockPanel>
-                <DockPanel><TextBlock x:Name="SensePct" DockPanel.Dock="Right"/><TextBlock Text="Sensitivity" Foreground="{StaticResource Muted}"/></DockPanel>
-                <Slider x:Name="Sensitivity" Maximum="6" ValueChanged="Adjust"/>
+                <DockPanel><TextBlock x:Name="SensePct" DockPanel.Dock="Right"/><TextBlock Text="Input gain" Foreground="{StaticResource Muted}"/></DockPanel>
+                <Slider x:Name="Sensitivity" Maximum="6" ValueChanged="Adjust" ToolTip="Default sensitivity for audio-driven visuals. The meter follows the live scene."/>
                 <Border Background="{StaticResource Line}" Height="6" CornerRadius="3" Margin="0,7"><Border HorizontalAlignment="Left" x:Name="Meter" Background="{StaticResource Mint}" CornerRadius="3"/></Border>
                 <TextBlock x:Name="AudioSource" Style="{StaticResource Caption}"/>
             </StackPanel>
         </Border>
     </Grid>
+    <Border x:Name="DrawPad" Grid.Column="1" Grid.ColumnSpan="2" VerticalAlignment="Top" Margin="394,0,0,0" Height="258"
+            Style="{StaticResource Panel}" Padding="11,7,9,9" Visibility="Collapsed">
+        <DockPanel>
+            <DockPanel.Resources><ResourceDictionary Source="ChoiceStyles.xaml"/></DockPanel.Resources>
+            <StackPanel Width="188" Margin="0,1,12,0">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="99"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,6,0">
+                        <TextBlock Text="BRUSH" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="PadBrush" FontSize="13" AutomationProperties.Name="Drawing brush" SelectionChanged="PadBrushChanged"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="MODE" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+                        <ComboBox x:Name="PadMode" FontSize="13" AutomationProperties.Name="Drawing mode" SelectionChanged="PadBrushChanged"/>
+                    </StackPanel>
+                </Grid>
+                <UniformGrid x:Name="PadColors" Columns="5" Height="54" Margin="-2,7,-2,5"/>
+                <DockPanel x:Name="PadFadeRow" Height="26">
+                    <TextBlock Text="Fade" Width="36" FontSize="13"/>
+                    <TextBlock x:Name="PadTime" Text="2.4 s" Width="43" TextAlignment="Right" FontSize="13" DockPanel.Dock="Right"/>
+                    <Slider x:Name="PadFade" AutomationProperties.Name="Fade time in seconds" Minimum=".3" Maximum="5" TickFrequency=".1" IsSnapToTickEnabled="True" Value="2.4"/>
+                </DockPanel>
+                <TextBlock x:Name="PadModeHelp" Visibility="Collapsed" Height="26" FontSize="12" Foreground="{StaticResource Muted}"/>
+                <UniformGrid Columns="3" Margin="-2,9,-2,0">
+                    <Button x:Name="PadUndo" Content="Undo" Click="UndoPad" Padding="4" FontSize="13" Margin="2,0"/>
+                    <Button x:Name="PadRedo" Content="Redo" Click="RedoPad" Padding="4" FontSize="13" Margin="2,0"/>
+                    <Button x:Name="PadClear" Content="Clear" Click="ClearPad" Padding="4" FontSize="13" Margin="2,0"/>
+                </UniformGrid>
+                <UniformGrid Columns="2" Margin="-2,12,-2,0">
+                    <Button Content="Next cue" Click="Advance" IsEnabled="{Binding IsEnabled, ElementName=Go}" Padding="3" Margin="2,0" FontSize="13" Height="36" ToolTip="Close the pad and advance to the next cue"/>
+                    <Button x:Name="PadBlack" Content="Blackout" Click="Blackout" Padding="3" Margin="2,0" FontSize="13" Height="36" Background="#3C2934" Foreground="{StaticResource Red}"/>
+                </UniformGrid>
+            </StackPanel>
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Height="28" Margin="1,0,0,3">
+                    <Button Content="Done" x:Name="PadDone" Click="FinishPad" DockPanel.Dock="Right" MinHeight="24" Height="25" Padding="12,2" FontSize="13" Style="{StaticResource Primary}"/>
+                    <Button x:Name="PadTake" Content="Take live" Click="TakePad" DockPanel.Dock="Right" Margin="0,0,8,0" MinHeight="24" Height="25" Padding="9,2" FontSize="12" Background="#452D39" Foreground="{StaticResource Red}" ToolTip="Switch the live picture to this scene with its kept strokes and close Draw"/>
+                    <Button Content="Reset brush" Click="ResetPad" DockPanel.Dock="Right" Margin="0,0,8,0" MinHeight="24" Height="25" Padding="8,2" FontSize="12" ToolTip="Reset the brush sliders and fade time"/>
+                    <TextBlock x:Name="PadScope" FontSize="12" FontWeight="Bold" Margin="0,0,10,0"/>
+                    <TextBlock x:Name="PadName" FontWeight="SemiBold" Margin="0,0,8,0"/>
+                </DockPanel>
+                <Border Background="Black" BorderBrush="#455368" BorderThickness="1" CornerRadius="2">
+                    <local:Surface x:Name="PadSurface" AutomationProperties.Name="Drawing pad"/>
+                </Border>
+            </DockPanel>
+        </DockPanel>
+    </Border>
     <Border x:Name="LibraryShelf" Grid.Column="1" Grid.ColumnSpan="2" VerticalAlignment="Top" Height="258" Style="{StaticResource Panel}" Margin="12,0,0,0" Padding="12,8" Visibility="Collapsed">
         <Grid>
-            <Grid.Resources>
-                <Style TargetType="ComboBox">
-                    <Setter Property="Foreground" Value="#F3F6FC"/>
-                    <Setter Property="Height" Value="32"/>
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="ComboBox">
-                                <Grid>
-                                    <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Cursor="Hand">
-                                        <ToggleButton.Template>
-                                            <ControlTemplate TargetType="ToggleButton">
-                                                <Border x:Name="Plate" Background="#262F40" CornerRadius="5" BorderThickness="1" BorderBrush="#3E495D">
-                                                    <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Data="M 0,0 L 4,4 8,0" Stroke="#95B4C4" StrokeThickness="1.5"/>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Plate" Property="BorderBrush" Value="#62E5BB"/></Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </ToggleButton.Template>
-                                    </ToggleButton>
-                                    <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" Margin="10,0,21,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
-                                    <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
-                                        <Border Background="#202937" CornerRadius="6" BorderBrush="#44526A" BorderThickness="1" Padding="3" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
-                                            <ScrollViewer MaxHeight="240"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
-                                        </Border>
-                                    </Popup>
-                                </Grid>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-                <Style TargetType="ComboBoxItem">
-                    <Setter Property="Foreground" Value="White"/>
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="ComboBoxItem">
-                                <Border x:Name="Piece" Background="Transparent" CornerRadius="4" Padding="10,6"><ContentPresenter/></Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsSelected" Value="True"><Setter TargetName="Piece" Property="Background" Value="#245348"/></Trigger>
-                                    <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Piece" Property="Background" Value="#425270"/></Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-            </Grid.Resources>
+            <Grid.Resources><ResourceDictionary Source="ChoiceStyles.xaml"/></Grid.Resources>
             <Grid.RowDefinitions><RowDefinition Height="39"/><RowDefinition Height="40"/><RowDefinition Height="*"/><RowDefinition Height="26"/></Grid.RowDefinitions>
             <DockPanel>
                 <TextBlock Text="Clip Library" FontSize="20" FontWeight="SemiBold" Margin="2,0,17,0"/>
-                <ComboBox x:Name="Providers" Width="148" VerticalAlignment="Center" FontSize="13" SelectionChanged="ChangeProvider"/>
+                <ComboBox x:Name="Providers" Width="214" VerticalAlignment="Center" FontSize="13" SelectionChanged="ChangeProvider"/>
                 <Button DockPanel.Dock="Right" Content="API keys" Click="KeySetup" Margin="6,0,0,0" VerticalAlignment="Center"/>
                 <Button DockPanel.Dock="Right" Content="★   Favorites" Click="OpenStars" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource Gold}"/>
                 <Button DockPanel.Dock="Right" x:Name="FindVideos" Content="Search" Click="SearchClick" Style="{StaticResource Primary}" VerticalAlignment="Center" Margin="6,0,0,0" Width="86"/>
@@ -238,7 +274,10 @@
                 <Button x:Name="PageNext" DockPanel.Dock="Right" Content="Next  ›" Click="ForwardPage" VerticalAlignment="Center" Padding="9,4"/>
                 <TextBlock x:Name="PageText" DockPanel.Dock="Right" FontSize="13" Margin="10,0"/>
                 <Button x:Name="PageBack" DockPanel.Dock="Right" Content="‹  Prev" Click="PreviousPage" VerticalAlignment="Center" Padding="9,4"/>
-                <Button Content="Search Pexels on web ↗" Click="WebClick" Background="Transparent" Foreground="{StaticResource Mint}" Padding="9,4" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="13"/>
+                <Grid>
+                    <Button x:Name="WebSearch" Content="Search Pexels on web ↗" Click="WebClick" Background="Transparent" Foreground="{StaticResource Mint}" Padding="9,4" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="13"/>
+                    <Button x:Name="UseSong" Content="+ Add full song" Click="UseLibrarySong" Background="#24413D" Foreground="{StaticResource Mint}" Padding="12,4" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="13" Margin="9,0,0,0" Visibility="Collapsed"/>
+                </Grid>
             </DockPanel>
             <Grid Grid.Row="2" Margin="0,5,0,3">
                 <UniformGrid x:Name="StockCards" Columns="5" Rows="1"/>

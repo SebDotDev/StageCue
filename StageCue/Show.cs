@@ -6,6 +6,7 @@ public class Item
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public MixOverrides? Mix { get; set; }
     public override string ToString() => Name;
 }
 public sealed class Clip : Item
@@ -14,13 +15,50 @@ public sealed class Clip : Item
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Credit? Credit { get; set; }
     public bool Loop { get; set; } = true;
     public List<Layer> Layers { get; set; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public LayerLayout? Layout { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<PaintStroke>? Drawing { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ParticleReaction? ParticleAudio { get; set; }
+    [JsonIgnore] public bool IsStill => Layer.IsImage(File);
+    [JsonIgnore] public LayerLayout Order => Layout ?? LayerLayout.Default(Layers.Count);
+    public int AddLayer(Layer layer)
+    {
+        // Keep any frontmost drawing and adjustment layers above the new media.
+        var order = Order;
+        int slot = Layers.Count + 2;
+        while (slot - 1 == order.Paint || slot - 1 == order.Fx) slot--;
+        Layers = [.. Layers, layer];
+        if (Layout != null) Layout = order with
+        {
+            Paint = order.Paint >= slot ? order.Paint + 1 : order.Paint,
+            Fx = order.Fx >= slot ? order.Fx + 1 : order.Fx
+        };
+        return slot;
+    }
     [JsonIgnore] public IEnumerable<string> Files => Layers.Select(l => l.File).Prepend(File);
+}
+// Positions run from the base toward the viewer. The media list fills the two special layers' gaps.
+public sealed record LayerLayout(int Paint, int Fx, float PaintOpacity = 1, BlendMode PaintBlend = BlendMode.Normal,
+    float FxOpacity = 1, float BaseOpacity = 1)
+{
+    public static LayerLayout Default(int media) => new(media + 1, media);
+    public bool Valid(int count) => Paint != Fx && Paint >= 0 && Fx >= 0 && Math.Max(Paint, Fx) <= count + 1 &&
+        PaintOpacity is >= 0 and <= 1 && FxOpacity is >= 0 and <= 1 && BaseOpacity is >= 0 and <= 1 && Enum.IsDefined(PaintBlend);
+    public int MediaIndex(int position) => position - (position > Paint ? 1 : 0) - (position > Fx ? 1 : 0);
+    public LayerLayout Swap(int a, int b)
+    {
+        int Move(int i) => i == a ? b : i == b ? a : i;
+        return this with { Paint = Move(Paint), Fx = Move(Fx) };
+    }
+    public LayerLayout RemoveMedia(int position) => this with
+    {
+        Paint = Paint > position ? Paint - 1 : Paint, Fx = Fx > position ? Fx - 1 : Fx
+    };
 }
 public enum BlendMode { Normal, Screen, Add }
 public sealed record Layer
 {
     public const int Limit = 3;
-    public static Layer FromClip(Clip clip) => new() { File = clip.File, Credit = clip.Credit, Loop = clip.Loop };
+    public static Layer FromClip(Clip clip) => new() { File = clip.File, Credit = clip.Credit, Loop = clip.Loop, Opacity = clip.IsStill ? 1 : .5f };
     public required string File { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Credit? Credit { get; init; }
     public bool Loop { get; set; } = true;
@@ -29,7 +67,8 @@ public sealed record Layer
     public float Size { get; set; } = 1;
     public float X { get; set; }
     public float Y { get; set; }
-    [JsonIgnore] public bool IsStill => Path.GetExtension(File).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg";
+    public static bool IsImage(string path) => Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg";
+    [JsonIgnore] public bool IsStill => IsImage(File);
 }
 public sealed class Song : Item
 {
@@ -50,7 +89,29 @@ public sealed class Show
     public double Light { get; set; } = 1;
     public double Lines { get; set; }
     public double Sensitivity { get; set; } = 1.5;
+    public double BackingLevel { get; set; } = 1;
     public AudioEffects Effects { get; set; } = new();
+    [JsonIgnore] public SceneMix Defaults
+    {
+        get => new(Glow, Light, Lines, Sensitivity, BackingLevel, Reactive, Effects);
+        set
+        {
+            Glow = value.Glow; Light = value.Light; Lines = value.Lines; Sensitivity = value.Sensitivity;
+            BackingLevel = value.BackingLevel; Reactive = value.Reactive; Effects = value.Effects;
+        }
+    }
+    // The show switch (including its MIDI binding) bypasses all reactions without erasing local choices.
+    public SceneMix SongDefaults(Song? song)
+    {
+        var basis = Defaults with { Reactive = true };
+        return song?.Mix?.Apply(basis) ?? basis;
+    }
+    public SceneMix MixFor(Song? song, Clip? clip)
+    {
+        var parent = SongDefaults(song);
+        var mix = clip?.Mix?.Apply(parent) ?? parent;
+        return Reactive ? mix : mix with { Reactive = false };
+    }
     public List<Mapping> Bindings { get; set; } = [new("Key Space", Command.Next), new("Key B", Command.Blackout)];
     [JsonIgnore] public string Manifest { get; set; } = "";
     [JsonIgnore] public string Folder => Path.GetDirectoryName(Manifest)!;
@@ -121,13 +182,18 @@ public sealed class Show
         if (Version != 1 || string.IsNullOrWhiteSpace(Name) || Songs.Cast<Item>().Concat(Cues).Any(x => x.Id == Guid.Empty || !ids.Add(x.Id) || string.IsNullOrWhiteSpace(x.Name)) ||
            Bindings.Any(x => !HasTarget(x) || string.IsNullOrWhiteSpace(x.Input)) || Bindings.Select(m => m.Input).Distinct().Count() != Bindings.Count)
             throw new InvalidDataException("Invalid show names, IDs or input mappings.");
-        if (Cues.Any(c => c.Layers == null || c.Layers.Count > Layer.Limit || c.Layers.Any(l =>
+        if (Cues.Any(c => c.Layers == null || c.Layers.Count > Layer.Limit || !c.Order.Valid(c.Layers.Count) || c.Layers.Any(l =>
             l == null || string.IsNullOrWhiteSpace(l.File) || !Enum.IsDefined(l.Blend) ||
             l.Opacity is not (>= 0 and <= 1) || l.Size is not (>= .05f and <= 1) ||
             l.X is not (>= -.5f and <= .5f) || l.Y is not (>= -.5f and <= .5f))))
             throw new InvalidDataException("Invalid clip layers.");
+        if (Cues.Any(c => c.Drawing != null && !PaintStroke.Valid(c.Drawing)))
+            throw new InvalidDataException("Invalid scene drawing or too many drawing points.");
+        if (Cues.Any(c => c.ParticleAudio?.Valid() == false))
+            throw new InvalidDataException("Invalid particle audio settings.");
         foreach (var f in Files) _ = PathOf(f);
-        if (Effects == null || !Effects.Valid() || Seconds is < 0 or > 8 || Glow is < 0 or > 1 || Light is < 0 or > 2 || Lines is < 0 or > 1 || Sensitivity is < 0 or > 6)
+        if (!Defaults.Valid() || Seconds is not (>= 0 and <= 8) ||
+            Songs.Cast<Item>().Concat(Cues).Any(item => item.Mix != null && !item.Mix.Apply(Defaults).Valid()))
             throw new InvalidDataException("Show settings out of range.");
     }
     public static void Write<T>(string path, T data)

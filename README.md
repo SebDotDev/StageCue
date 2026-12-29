@@ -24,6 +24,8 @@ dotnet run --project .\StageCue\StageCue.csproj -c Release --no-restore
 
 Try this first. Click **Equinox** to see its two clips while **Ion Bloom** keeps playing. Click **Solar Drift** to crossfade to it. Press **B**, choose another clip under black, then press **B** again to reveal it.
 
+Open **File** for **New show**, **Open show**, **Save**, **Save copy** and **Load demo**. Open **Setup** for **Key & MIDI mapper** and **Audio & screens**. **Project** stays on the top bar.
+
 | Demo control | What happens |
 | --- | --- |
 | **Space** | Take the next cue, crossing into the next song when needed. |
@@ -34,9 +36,17 @@ Try this first. Click **Equinox** to see its two clips while **Ion Bloom** keeps
 | **Ctrl+S** | Save the show. The demo prompts for a working copy. |
 | **Esc** | Cancel a drag. On the console outside a drag, stop projection. |
 
+## Play the gold astronaut loops
+
+Open **Clip Library**, choose **♫ Plus près des étoiles · Or solaire** in the source list and click **Add full song**. Click a scene to start its video. Try **Le passage** for the first chorus and **Visière d’or** for a close-up of Earth reflected in the helmet. Each of the 24 silent MP4s plays for 16 seconds and repeats until you take another cue. Use **Space** to advance with the default next-cue binding.
+
+The moving camera, reflections and drifting dust are rendered into the videos. For an extra live layer, click **Draw** in the Live header, choose **Dust** and **Trail**, and drag on the black pad. The next cue clears the temporary trail. Attach your own rehearsal recording with **+ Track** if needed.
+
+The collection includes four animated adaptations of Webb observations. Keep the [credits and cue notes](Loops/Gold%20-%20Or%20solaire.txt) with your visuals. See the [scene overview](docs/images/or-solaire.jpg).
+
 ## Build a set
 
-1. Choose **New** to create a show folder or **Save copy** to adapt the demo. Add songs with **+ Song**.
+1. Choose **File → New show** to create a show folder or **File → Save copy** to adapt the demo. Add songs with **+ Song**.
 2. Select a song. Use **+ Clips** or drop files from Explorer into the two-row grid. Start with H.264 MP4 files at 1080p or below. StageCue copies imports into the show's `Media` folder.
 3. To reorder, drag a thumbnail to the left or right edge of a tile and drop at the mint insertion line. Drop at the right edge of the last tile to move it to the end. Reordering preserves the playing clip and its bindings, and updates the preloaded successor. Use **···** to rename, remove or change looping.
 4. Set **Crossfade** or **Through black** and a duration of **0–8 seconds**. For a timed cue, wait for **READY**. A direct take can take up to three seconds to load. A failed load leaves the current picture in place. Wait for a mix to finish before requesting the next one.
@@ -49,11 +59,13 @@ Drag a clip over the **center** of another thumbnail. When **+ Add overlay** app
 
 ![Laser Garden over Sun Circuit with the add overlay target highlighted](docs/images/overlay.png)
 
-Each clip tile is a scene. Click **Layers** on its thumbnail to open a private, muted preview. The original clip stays at the bottom. Add up to three overlays from other clips in the show or use **+ From file** for H.264 video, transparent PNG or JPEG. Choosing a clip uses its original video. Its own layers stay separate.
+Click **Layers** on a thumbnail. Every layer has an opacity slider and a percentage. Drag the sliders while watching the preview. The top row sits in front. Reducing its opacity reveals the layers below it. The base fades to black.
 
-Choose a layer to move it up or down, set opacity, resize it or adjust its position. The first row is in front. Try **Screen** to blend bright lines over a dark background, **Add** for stronger highlights or **Normal** for a logo. The stack uses the base video's aspect ratio. Each video can loop independently.
+![Independent opacity controls for the videos, drawing, effects and base](docs/images/layers.png)
 
-Click **Apply layers** and save the show. If the clip is live, take it again to show the new stack. Transitions and blackout affect the whole picture. Rehearse layered transitions on the show computer because every video needs its own decoder.
+Pick a clip below the preview and click **+ Add layer**, or select one or more files with **+ From file**. A scene can hold three videos or images above its base. Open **More controls** to remove, reorder, resize, position, blend or loop media. **Picture FX** affects the layers below it. Move a transparent logo above Picture FX to keep it sharp while the background pulses.
+
+Under **More controls**, **+ Drawing** appends another scene's paths in one undo step. **Copy picture FX** replaces the picture settings. Both preserve the scene’s audio levels and particle reaction. Click **Apply changes** and save. Opacity changes alone take effect without restarting playback. Take a live scene again after changing the stack. Rehearse on the show laptop because each video uses a decoder.
 
 ### Keyboard, MIDI and audio
 
@@ -61,25 +73,83 @@ In **Key & MIDI mapper**, select a MIDI device if needed. Choose **New binding �
 
 ### Backing tracks
 
-Select a song and use **+ Track** to attach an optional WAV or MP3. Use **Replace** to change the file or the song's **···** menu to detach it. Video audio stays muted. Browsing songs and taking video cues leave the backing alone.
+Select a song and use **+ Track** to attach an optional WAV or MP3. Use **Replace** to change the file or the song's **···** menu to detach it. Video audio stays muted. Browsing songs leaves playback alone. Taking a scene can change the backing level while the same track keeps playing.
 
 To start a specific song from a pad, open **Key & MIDI mapper → New binding → Start backing / [song] → Learn input**. Press a note or momentary CC button, choose **Apply binding → Done** and save the show. Only songs with tracks appear in this action list. Each press starts that song from the beginning and replaces any current backing, even while another song is selected. Replacing a file keeps the binding. Detaching a track removes its start bindings. Use **Play / pause backing** to pause or resume, or **Stop backing** to stop.
 
-### Audio reaction
+### Draw from the console
 
-Open **Audio reaction → Effects…** to preview a mix of glow, brightness, zoom, hue shift, RGB split and ripple. Set each effect's amount and choose **Full**, **Bass**, **Mids** or **Highs**. For example, try the **Bass pulse** preset, then add a little RGB split on the highs. Lower **Release** for snappier changes or raise it for a slower fade. **Classic** restores the original glow and brightness response.
+Click **Draw** in the **Live** header or beside **Song FX**. Drag across the black pad that replaces the Next preview and cue controls. The pad shows your strokes alone. Watch the Live picture to see the result over the video. **Trail** fades naturally, **Follow** lifts immediately and **Keep** adds an editable path to the scene.
 
-![Private audio reaction preview with six independent band selectors and a silent test beat](docs/images/audio-effects.png)
+![Drawing ink on a black pad beside the live scene](docs/images/draw-pad.png)
 
-Preview against the playing backing track, or choose **Live mixer** under **Audio & screens** and enable capture for the session. Mixer input feeds analysis only. **Test beat** works silently in the preview without a track or input device. Choose **Apply & enable** to use the settings throughout the show, adjust **Sensitivity** against the meter and save. The **Toggle audio reaction** binding switches the whole effect mix on or off.
+**Ink** and **Dust** spread around your gesture, then drift in changing currents. Increase **Spread** for wider, looser movement. Raise **Closeness** to bring it back toward your path. **Neon** follows your hand exactly. The black-and-white ring marks the brush position on the operator display only.
+
+Each tile also has a **Draw** button. The live tile draws on air. Other tiles open a **Private** pad in **Keep** mode. **Take live** switches to that scene with its kept paths. Click **File → Save** to store kept paths with the show. **Done** restores Next.
+
+**Neon** is a solid line. Use **Size** to set its width. Switch to **Ink** or **Dust** to see the particle controls, including **Density** and **Closeness**.
+
+Click or double-click a scene thumbnail to take it once. StageCue closes the pad, clears temporary ink and restores Next before the transition. **Next cue**, keyboard and MIDI cue changes do the same. Paths drawn in **Keep** stay with their scene.
+
+### Draw in the scene editor
+
+Select a song and click **Edit scenes** above the grid. The numbered list on the left shows the whole song. Choose a scene by name or use **Page Up** and **Page Down**. Switching scenes keeps your drafts and leaves live playback alone.
+
+![Fading ink trail over Ion Bloom in the private scene editor](docs/images/drawing.png)
+
+1. In **Draw & particles**, drag to draw with **Ink**. **Trail** lets the pigment drift and fade over 2.4 seconds. Set **Fade time** from 0.3 to 5 seconds. Try **Dust** for fine grains. **Follow** clears the effect immediately as the brush moves. Choose **Keep strokes** for paths you can edit and save.
+2. Use **Neon** for a solid line. Try **Sparks**, **Fireflies**, **Confetti**, **Stars** or **Ripples** for continuous animation. Choose the rainbow swatch to mix colors. Adjust the sliders before drawing or click **Edit stroke** to adjust the last stroke. Click another path to select it. **Done editing** restores your settings for the next stroke.
+3. Use **Erase stroke** and click near a path to remove it. Choose a brush to resume painting. **Undo** and **Redo** work per scene, including after **Clear**. Their shortcuts are **Ctrl+Z** and **Ctrl+Y**.
+4. Edit more scenes, then click **Apply changes** to keep all drafts or **Cancel** to discard them. Applying updates any live scene immediately. Press **Ctrl+S** on the console to save the show. Painted paths stay with the scene and animate each time it plays.
+
+**Density** changes the particle count. **Closeness** pulls more particles toward the path as you raise it. **Spread** sets their outer reach. For a bright trail with a few sparks flying farther out, try 1.5× density, 2× closeness and 1× spread. **Size** changes the width of the marks. **Speed** sets the animation rate. **Reset** returns all five sliders to 1×. The renderer caps particle counts in busy scenes. Lower density first if your laptop struggles.
+
+**To draw during a performance**, select the scene marked **LIVE** and click **Draw live**. The current drawing draft, new strokes and edits appear on the program output. Hover stays private. **Stop live**, changing tabs or selecting another scene returns the output to the previously applied drawing. **Blackout** controls the actual output even in private preview. The editor pauses mapped triggers while open.
+
+### Make particles move to the beat
+
+**Audio spread** starts off in every scene. In **Draw & particles**, enable it only where you want movement. Choose **Bass** for kicks, or try **Mids**, **Highs** or **Full**. Start with **Push** at 100% and **Return** at 240 ms. A full-strength hit doubles the travel distance at 100%. Lower Return for a quicker recovery. **Test beat** simulates sound privately. Neon lines stay still.
+
+The scene uses the backing track or live mixer selected in **Audio & screens**. Turn on **React to audio** in **Audio & FX**, leave the show’s reaction master on and raise **Input gain** above zero. Silence lets particles settle back into their usual motion. Mouse drawing works with or without audio.
+
+### Draw with a webcam
+
+Choose **Edit scenes → Webcam**. Select a webcam, click **Start camera** and hold one hand in view with the palm facing the camera. The circles show what the camera is tracking. Try **Index only** or **All fingers**. **Mirror** reverses horizontal movement.
+
+![Simulated five-finger gesture in the private Webcam preview](docs/images/webcam.png)
+
+Choose a brush and color, then click **Start drawing**. In **Trail**, each extended fingertip leaves its own fading path. Close your hand to lift the brushes or click **Pause** to clear the trails immediately. Choose **Keep strokes** for permanent paths. **Undo** removes one saved gesture at a time. For projection, select **Draw live** before **Start drawing**. The camera image and fingertip markers stay private. **Stop camera**, switching scenes or tabs, or leaving the editor stops tracking. Apply and save to keep the paths.
+
+The CPU tracker runs locally with bundled models. It follows one hand at a time. Use even lighting and a clear background. If the camera is blocked, check desktop camera access in Windows Settings and close other camera apps. Performance depends on the laptop, media and number of layers.
+
+### Set audio and visuals per scene
+
+Click **Edit** on a thumbnail to open **Audio & FX** for that scene. Clicking the picture still takes it live. Try editing **Tidal Ring** while **Ion Bloom** is playing. Turn on **Test beat**, choose **Bass pulse**, set **Input gain** to 2.5× and **Backing level** to 60%. Choose **Apply changes**, then press **Space** to see the transition. Press **Ctrl+S** to keep the changes.
+
+![Tidal Ring with private test beat, input gain, backing level and independent visual controls](docs/images/audio-effects.png)
+
+| Open | What it changes |
+| --- | --- |
+| **Show FX** under Audio reaction | Defaults for the whole show. The console sliders also edit these defaults. |
+| **Song FX** above the grid | Defaults for the selected song. Other songs keep their settings. |
+| **Edit → Audio & FX** on a tile | Only the highlighted scene, including its layers. Switch scenes in the list to edit several together. |
+
+Each row follows its parent until you change it. A mint **Edit** button marks a drawing or custom settings. Use **↶** to reset one row, or **Use song defaults** to clear the scene's audio and effect overrides while keeping its drawing. **Use show defaults** does the same for a song. Live and Next show which effect settings are in use.
+
+- **Input gain** controls how strongly the backing track or mixer drives the visuals. Choose **Audio & screens → Live mixer** and enable capture to analyze external sound. Mixer input stays silent. **Test beat** runs only in the private preview.
+- **Backing level** scales the backing track against the **Master** volume on this PC. A 60% scene at 65% master gives 39% output. Once a scene is live, its level follows the visuals, even if a different song's backing is playing. The level moves smoothly between scenes and holds during blackout. Lowering it leaves the visual analysis intact.
+- **Picture** sets glow, brightness and scanlines. **React to audio** adds glow, brightness, zoom, hue shift, RGB split and ripple. Each effect has a band and amount. Set the amount to zero to disable it. Lower **Release** for a faster decay. **Classic** restores the original reaction settings. The **Audio reaction** master and **Toggle audio reaction** binding can bypass all reactions together.
 
 ## Find and preview clips
 
 Open **Clip Library** beside **+ Clips**. Click a result to watch a silent preview on the console. The current mix and backing continue while grid takes and mapped triggers are paused. **Blackout** stays available.
 
+When song collections are installed, choose a title marked **♫** in the source list. **Add full song** copies all its loops in order, even from a filtered page. If the title is already in the setlist, **Show in setlist** returns to it with your edits intact. Add your own recording with **+ Track**, then save. On this console you can also search **Installed loops** without typing accents.
+
 ![Offline Clip Library previewing Solar Drift privately while Ion Bloom stays live](docs/images/clip-library.png)
 
 - **Try it offline.** The screenshot shows the included original demo clips. On page 2, [drag Solar Drift between tiles](docs/images/drag-to-song.png), drop it on a song to append, or use **Add to**. Importing never takes a clip live.
+- **Use installed loops.** Where a local pack is installed, choose **Installed loops** in Clip Library. Search by name, creator or tag and drag a clip into your song. Preview and import work offline. The show keeps its own copy of each imported clip and its source credit.
 - **Search online.** In **API keys**, save a [Pixabay key](https://pixabay.com/api/docs/) or an existing [Pexels key](https://www.pexels.com/api/). Either provider works independently. Choose a source, enter keywords, set orientation, resolution and duration filters, then click **Search**.
 - **Without a Pexels key**, type a query and choose **Search Pexels on web**. Download a clip you have permission to use, then drag it from Explorer. Browser imports lack the automatic creator and source credits of API imports.
 - **Keep a clip offline.** A star bookmarks a result on this PC. To keep the video, add it to a song, wait for **Added offline**, then **Save show**. Click **Back to console** to resume cueing.
@@ -87,6 +157,8 @@ Open **Clip Library** beside **+ Clips**. Click a result to watch a silent previ
 ## Take the show to a venue
 
 **Move the whole show folder**, including `show.json` and `Media\`. Clip paths are relative. Keyboard and MIDI mappings travel with the show. Device selections, favorites and Windows-protected API keys stay on the local PC. To open a saved show directly with playback stopped, run `StageCue.exe --show "C:\Shows\My show\show.json"`.
+
+To start with the first scene playing on the console, run `StageCue.exe --rehearse "C:\Shows\My show\show.json"`. Projection and sound stay off until you start them.
 
 1. Open `show.json` on the show computer. **Check media** checks file presence. Rehearse each clip, loop, transition and backing track offline.
 2. Set Windows to **Extend**. In **Audio & screens**, choose the locked operator display and a different projector display. Apply, click **Project** and confirm the destination.

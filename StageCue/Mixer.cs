@@ -26,6 +26,9 @@ public sealed class Texture : IDisposable
     public void Dispose() { Target?.Dispose(); View.Dispose(); texture.Dispose(); }
 }
 
+public readonly record struct SceneFrame(Texture? Image, SceneMix Mix, AudioLevels Pulse = default, Texture? Drawing = null,
+    LayerLayout? Order = null, IReadOnlyList<(Layer Layer, Deck Source)>? Stack = null);
+
 public static class Fade
 {
     public static (float a, float b) Weights(double progress, bool dip)
@@ -39,7 +42,7 @@ public sealed class Mixer : IDisposable
 {
     [DllImport("d3dcompiler_47.dll", CharSet = CharSet.Ansi, ExactSpelling = true)]
     static extern int D3DCompile(byte[] data, nuint length, string? name, nint macros, nint include, string entry, string target, uint flags, uint flags2, out nint code, out nint error);
-    static byte[] Compile(string entry, string target)
+    internal static byte[] Compile(string entry, string target)
     {
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("StageCue.Mix.hlsl")!;
         using var sr = new StreamReader(stream);
@@ -57,6 +60,7 @@ public sealed class Mixer : IDisposable
     readonly ID3D11PixelShader ps, compose;
     readonly ID3D11SamplerState sampler;
     readonly ID3D11Buffer constant, layers;
+    readonly ParticleRenderer particles;
     public readonly bool Software;
     public Mixer()
     {
@@ -68,45 +72,92 @@ public sealed class Mixer : IDisposable
         vs = Device.CreateVertexShader(Compile("VS", "vs_4_0"));
         ps = Device.CreatePixelShader(Compile("PS", "ps_4_0"));
         compose = Device.CreatePixelShader(Compile("Compose", "ps_4_0"));
-        layers = Device.CreateBuffer(96, BindFlags.ConstantBuffer);
+        particles = new(this);
+        layers = Device.CreateBuffer((uint)Marshal.SizeOf<CompositeParams>(), BindFlags.ConstantBuffer);
         Context.PSSetConstantBuffer(1, layers);
         sampler = Device.CreateSamplerState(SamplerDescription.LinearClamp);
-        constant = Device.CreateBuffer(64, BindFlags.ConstantBuffer);
+        constant = Device.CreateBuffer((uint)Marshal.SizeOf<Uniforms>(), BindFlags.ConstantBuffer);
         Context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
         Context.VSSetShader(vs); Context.PSSetShader(ps);
         Context.PSSetSampler(0, sampler); Context.PSSetConstantBuffer(0, constant);
     }
-    struct Uniforms { public Vector4 Mix, Fx, Scale, Motion; }
+    struct PictureParams { public Vector4 Fx, Motion; }
+    struct Uniforms { public Vector4 Mix, Scale; public PictureParams Outgoing, Incoming; public StackParams FrontA, FrontB; }
     struct LayerParams { public Vector4 Transform, Options; }
-    struct StackParams { public LayerParams First, Second, Third; }
-    public void Compose(Texture output, Texture background, IReadOnlyList<(Layer Layer, Deck Source)> stack)
+    struct StackParams { public LayerParams First, Second, Third, Fourth; }
+    struct CompositeParams { public StackParams Stack; public Vector4 Base; }
+    internal void Paint(Texture target, IReadOnlyList<PaintStroke>? strokes, PaintStroke? hover, double time, float push = 0,
+        PaintPoint?[]? cursors = null, TrailBuffer? trail = null)
     {
-        var c = Context;
+        try { particles.Render(target, strokes, hover, time, push, cursors, trail); }
+        finally
+        {
+            Context.OMSetBlendState(null); Context.UnsetRenderTargets();
+            Context.VSSetShader(vs); Context.PSSetShader(ps);
+        }
+    }
+    static readonly LayerLayout plain = LayerLayout.Default(0);
+    StackParams BindLayers(SceneFrame frame, bool front, uint slot)
+    {
+        if (frame.Image == null) return default;
+        var order = frame.Order ?? plain;
+        int start = front ? order.Fx + 1 : 0;
+        int end = front ? (frame.Stack?.Count ?? 0) + 2 : order.Fx;
         LayerParams Bind(int i)
         {
-            if (i >= stack.Count) return default;
-            var (layer, deck) = stack[i];
+            int position = start + i;
+            if (position >= end) return default;
+            if (position == order.Paint)
+            {
+                if (frame.Drawing == null) return default;
+                Context.PSSetShaderResource(slot + (uint)i, frame.Drawing.View);
+                return new()
+                {
+                    Transform = new(1, 1, 0, 0),
+                    Options = new(order.PaintOpacity, (int)order.PaintBlend, 1, 0)
+                };
+            }
+            var (layer, deck) = frame.Stack![order.MediaIndex(position)];
             var image = deck.Image!;
-            c.PSSetShaderResource((uint)i + 1, image.View);
-            float ratio = (float)output.Width / output.Height * image.Height / image.Width;
+            Context.PSSetShaderResource(slot + (uint)i, image.View);
+            float ratio = (float)frame.Image.Width / frame.Image.Height * image.Height / image.Width;
             return new()
             {
                 Transform = new(Math.Max(1, ratio) / layer.Size, Math.Max(1, 1 / ratio) / layer.Size, layer.X, layer.Y),
                 Options = new(layer.Opacity, (int)layer.Blend, layer.IsStill ? 1 : 0, 0)
             };
         }
-        var data = new StackParams { First = Bind(0), Second = Bind(1), Third = Bind(2) };
+        return new StackParams { First = Bind(0), Second = Bind(1), Third = Bind(2), Fourth = Bind(3) };
+    }
+    public void Compose(Texture output, SceneFrame frame)
+    {
+        var c = Context;
+        var data = new CompositeParams { Stack = BindLayers(frame, false, 2), Base = new(frame.Order?.BaseOpacity ?? 1, 0, 0, 0) };
         c.UpdateSubresource(in data, layers);
         c.PSSetShader(compose);
         c.RSSetViewport(0, 0, output.Width, output.Height);
         c.OMSetRenderTargets(output.Target!);
-        c.PSSetShaderResource(0, background.View);
+        c.PSSetShaderResource(0, frame.Image!.View);
         c.Draw(3, 0);
-        c.PSUnsetShaderResources(0, 4);
+        c.PSUnsetShaderResources(0, 6);
         c.UnsetRenderTargets();
         c.PSSetShader(ps);
     }
-    public void Draw(ID3D11RenderTargetView view, int w, int h, Texture? a, Texture? b, float wa, float wb, Show? show, AudioLevels levels, float brightness)
+    static PictureParams Picture(SceneFrame frame)
+    {
+        var mix = frame.Mix;
+        var levels = mix.Reactive ? frame.Pulse : default;
+        var effect = mix.Effects;
+        return new()
+        {
+            Fx = new((float)mix.Glow + effect.Glow.Evaluate(levels) * .7f, (float)mix.Lines,
+                (float)mix.Light * (1 + effect.Brightness.Evaluate(levels) * .85f), frame.Order?.FxOpacity ?? 1),
+            Motion = new(effect.Zoom.Evaluate(levels), effect.Hue.Evaluate(levels),
+                effect.Split.Evaluate(levels), effect.Ripple.Evaluate(levels))
+        };
+    }
+    public void Draw(ID3D11RenderTargetView view, int w, int h, SceneFrame a, SceneFrame b = default,
+        float wa = 1, float wb = 0, float brightness = 1)
     {
         var c = Context;
         Vector2 Fit(Texture? tex)
@@ -115,33 +166,32 @@ public sealed class Mixer : IDisposable
             float ratio = (float)w / h * tex.Height / tex.Width;
             return new(Math.Max(1, ratio), Math.Max(1, 1 / ratio));
         }
-        var sa = Fit(a); var sb = Fit(b);
-        var effect = show?.Reactive == true ? show.Effects : null;
+        var sa = Fit(a.Image); var sb = Fit(b.Image);
         var u = new Uniforms
         {
-            Mix = new(a == null ? 0 : wa, b == null ? 0 : wb, (float)(show?.Light ?? 1), brightness),
-            Fx = new((float)(show?.Glow ?? 0), (float)(show?.Lines ?? 0),
-                effect?.Glow.Evaluate(levels) ?? 0, effect?.Brightness.Evaluate(levels) ?? 0),
-            Motion = effect == null ? default : new(effect.Zoom.Evaluate(levels), effect.Hue.Evaluate(levels),
-                effect.Split.Evaluate(levels), effect.Ripple.Evaluate(levels)),
+            Mix = new(a.Image == null ? 0 : wa, b.Image == null ? 0 : wb, brightness, 0),
+            Outgoing = Picture(a), Incoming = Picture(b),
+            FrontA = wa > 0 ? BindLayers(a, true, 2) : default,
+            FrontB = wb > 0 ? BindLayers(b, true, 6) : default,
             Scale = new(sa.X, sa.Y, sb.X, sb.Y)
         };
         c.UpdateSubresource(in u, constant);
         c.RSSetViewport(0, 0, w, h); c.OMSetRenderTargets(view);
-        if (a != null) c.PSSetShaderResource(0, a.View); if (b != null) c.PSSetShaderResource(1, b.View);
+        if (a.Image != null) c.PSSetShaderResource(0, a.Image.View);
+        if (b.Image != null) c.PSSetShaderResource(1, b.Image.View);
         c.Draw(3, 0);
-        c.PSUnsetShaderResources(0, 2);
+        c.PSUnsetShaderResources(0, 10);
         c.UnsetRenderTargets();
     }
     public void Dispose()
     {
         Context.ClearState(); Context.Flush();
-        vs.Dispose(); ps.Dispose(); compose.Dispose(); sampler.Dispose(); constant.Dispose(); layers.Dispose();
+        particles.Dispose(); vs.Dispose(); ps.Dispose(); compose.Dispose(); sampler.Dispose(); constant.Dispose(); layers.Dispose();
         Context.Dispose(); Factory.Dispose(); Device.Dispose();
     }
 }
 
-public sealed class Surface : HwndHost
+public sealed partial class Surface : HwndHost
 {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern nint CreateWindowEx(int ex, string cls, string txt, int style, int x, int y, int w, int h, nint parent, nint menu, nint inst, nint data);
     [DllImport("user32.dll")] static extern bool DestroyWindow(nint hwnd);
@@ -150,17 +200,36 @@ public sealed class Surface : HwndHost
     public bool HidePointer { get; set; }
     protected override nint WndProc(nint hwnd, int msg, nint wp, nint lp, ref bool handled)
     {
-        if (HidePointer && msg == 32) { SetCursor(0); handled = true; return 1; }
+        // A child HWND can inherit the previous surface's cursor. Capture also skips
+        // WM_SETCURSOR during a drag, so reassert the operator pointer on captured moves.
+        if (msg == 0x20)
+        {
+            if (HidePointer || PointerHandle != 0) { SetCursor(PointerHandle); handled = true; return 1; }
+        }
+        if (!HidePointer && msg is (0x200 or 0x201 or 0x202) && PointerHandle != 0 &&
+            (GetCapture() == hwnd || GetCursor() == 0))
+            SetCursor(PointerHandle);
+        if (msg == 0x1f || msg == 0x18 && wp == 0) CancelPaintCapture();
+        if (PaintInput != null && BrushMessage(hwnd, msg, lp, out var result)) { handled = true; return result; }
         if (msg == 0x14) { handled = true; return 1; }
         return base.WndProc(hwnd, msg, wp, lp, ref handled);
     }
-    protected override HandleRef BuildWindowCore(HandleRef parent) => new(this, CreateWindowEx(0, "STATIC", "", 0x56000000, 0, 0, 1, 1, parent.Handle, 0, 0, 0));
-    protected override void DestroyWindowCore(HandleRef hwnd) { Release(); DestroyWindow(hwnd.Handle); }
+    protected override HandleRef BuildWindowCore(HandleRef parent)
+    {
+        if (PaintInput != null && !HidePointer)
+            brushCursor = CreateBrushCursor((int)Math.Round(32 * VisualTreeHelper.GetDpi(this).DpiScaleX));
+        return new(this, CreateWindowEx(0, "STATIC", "", 0x56000000, 0, 0, 1, 1, parent.Handle, 0, 0, 0));
+    }
+    protected override void DestroyWindowCore(HandleRef hwnd)
+    {
+        CancelPaintCapture(); Release(); DestroyWindow(hwnd.Handle);
+        if (brushCursor != 0) { DestroyCursor(brushCursor); brushCursor = 0; }
+    }
     IDXGISwapChain1? chain;
     ID3D11RenderTargetView? view;
     int width, height;
     public int Frames { get; private set; }
-    public void Render(Mixer mixer, Texture? a, Texture? b, float wa, float wb, Show? show, AudioLevels env, float brightness)
+    public void Render(Mixer mixer, SceneFrame a, SceneFrame b = default, float wa = 1, float wb = 0, float brightness = 1)
     {
         if (Handle == 0 || !GetClientRect(Handle, out var r) || r.Right < 1 || r.Bottom < 1) return;
         if (chain == null || width != r.Right || height != r.Bottom)
@@ -176,7 +245,7 @@ public sealed class Surface : HwndHost
             using var back = chain.GetBuffer<ID3D11Texture2D>(0);
             view = mixer.Device.CreateRenderTargetView(back);
         }
-        mixer.Draw(view!, width, height, a, b, wa, wb, show, env, brightness);
+        mixer.Draw(view!, width, height, a, b, wa, wb, brightness);
         var result = chain.Present(0, PresentFlags.DoNotWait);
         if (result.Code != unchecked((int)0x887A000A)) result.CheckError();
         if (result.Success) Frames++;

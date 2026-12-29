@@ -1,175 +1,293 @@
 using Microsoft.Win32;
 namespace StageCue;
 
-public partial class Desk
+public sealed partial class ReactionEditor
 {
-    void EditLayers(Clip clip) => Dialog(() =>
+    DockPanel layerPanel = null!;
+    Surface layerView = null!;
+    TextBlock layerStatus = null!;
+    Button layerTab = null!, add = null!, file = null!, addDrawing = null!, copyFx = null!;
+    readonly ComboBox sources = new();
+    readonly StackPanel layerRows = new(), controls = new();
+    Button moreLayers = null!;
+    bool advanced;
+    sealed record Source(string Title, Clip Clip, Song Song)
     {
-        if (library) return;
-        if (transport.Mixing || transport.Waiting) { Status("Wait for the transition to finish"); return; }
-        var editor = new LayerEditor(this, show, clip, mixer, transport.Live?.Clip == clip);
-        if (editor.ShowDialog() != true || clip.Layers.SequenceEqual(editor.Layers)) return;
-        var layers = editor.Layers;
-        if (layers.Any(l => Path.IsPathRooted(l.File)))
-        {
-            if (Demo && (!Confirm("Create a working copy of the demo before importing?") || !CopyNow())) return;
-            layers = CopyFiles(() => layers.Select(l => Path.IsPathRooted(l.File)
-                ? l with { File = show.Import(l.File) } : l).ToList());
-        }
-        clip.Layers = layers;
-        Changed();
-        Status(transport.Live?.Clip == clip ? "Layers updated • take this clip again to show changes" : "Layers updated • save to keep changes");
-    });
-}
-
-public sealed partial class LayerEditor : Sheet
-{
-    readonly Show show;
-    readonly Mixer mixer;
-    readonly Clip draft;
-    public List<Layer> Layers => draft.Layers;
-    readonly Surface preview = new() { Width = 384, Height = 216 };
-    readonly StackPanel rows = new(), controls = new();
-    readonly ComboBox sources = new() { Width = 234, DisplayMemberPath = "Title" };
-    readonly TextBlock status = new() { Margin = new(0, 6, 0, 8) };
-    readonly Button add, file, apply;
-    readonly Stopwatch clock = Stopwatch.StartNew();
-    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
-    Scene? scene;
-    bool started, redraw;
+        public override string ToString() => Title;
+    }
+    Source[] available = [];
     int selected;
-    sealed record Source(string Title, Clip Clip);
-    public LayerEditor(Window owner, Show show, Clip clip, Mixer mixer, bool live)
-        : base(owner, "Layers   /   " + clip.Name, 832)
+    bool redraw;
+    Clip StackClip => active!.Preview;
+    List<Layer> Layers => StackClip.Layers;
+    LayerLayout Order => StackClip.Order;
+
+    DockPanel BuildLayers(Show show)
     {
-        this.show = show; this.mixer = mixer;
-        draft = new Clip { Name = clip.Name, File = clip.File, Loop = clip.Loop, Layers = clip.Layers.Select(l => l with { }).ToList() };
-        selected = Layers.Count - 1;
-        var panel = Add(new DockPanel());
-        var left = new StackPanel { Width = 384, Margin = new(0, 0, 24, 0) };
-        panel.Children.Add(left);
-        left.Children.Add(preview);
-        left.Children.Add(status);
-        sources.ItemsSource = show.Songs.SelectMany(s => s.Clips.Where(c => c != clip)
-            .Select(c => new Source(s.Name + "   /   " + c.Name, c))).ToArray();
-        sources.SelectedIndex = 0;
-        sources.ToolTip = "Use a clip's original video without its layers";
-        add = Btn("+ Add video", () =>
+        var panel = new DockPanel
         {
-            if (sources.SelectedItem is Source s)
-                Insert(Layer.FromClip(s.Clip));
+            Resources = new ResourceDictionary { Source = new Uri("/StageCue;component/ChoiceStyles.xaml", UriKind.Relative) }
+        };
+        var left = new StackPanel { Width = 472, Margin = new(0, 0, 24, 0) };
+        panel.Children.Add(left);
+        layerView = new Surface { Height = 266 };
+        left.Children.Add(layerView);
+        layerStatus = Text("", double.NaN);
+        layerStatus.Margin = new(0, 6, 0, 10);
+        left.Children.Add(layerStatus);
+        available = show.Songs.SelectMany(s => s.Clips.Select(c => new Source(s.Name + "   /   " + c.Name, c, s))).ToArray();
+        sources.ToolTip = "Choose a source scene to use its media, drawing or picture effects";
+        sources.SelectionChanged += (_, _) => SourceButtons();
+        add = Btn("+ Add layer", () =>
+        {
+            if (sources.SelectedItem is Source s) Insert(Layer.FromClip(s.Clip));
         });
-        add.Margin = new(8, 0, 0, 0);
-        left.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { sources, add } });
+        add.ToolTip = "Use just the original video or image from the selected scene";
+        addDrawing = Btn("+ Drawing", () =>
+        {
+            if (SourceDrawing() is not { Count: > 0 } strokes) return;
+            if (!active!.Drawing.Append(strokes))
+            {
+                layerStatus.Text = "Drawing too large for this scene. Remove some strokes first.";
+                layerStatus.Foreground = ColorOf("Gold");
+                return;
+            }
+            selected = Order.Paint;
+            Edited(); DrawStack();
+            LayerMessage("Drawing added. Undo in Draw & particles.");
+        });
+        addDrawing.ToolTip = "Add all strokes from the selected scene. Keep this scene’s audio settings.";
+        copyFx = Btn("Copy picture FX", () =>
+        {
+            if (sources.SelectedItem is not Source s) return;
+            var basis = show.SongDefaults(s.Song);
+            var local = edits.TryGetValue(s.Clip, out var edit) ? edit.Mix : s.Clip.Mix;
+            var mix = local?.Apply(basis) ?? basis;
+            draft = draft with { Light = mix.Light, Glow = mix.Glow, Lines = mix.Lines };
+            Preset(mix.Effects);
+            selected = Order.Fx; DrawStack();
+            LayerMessage("Picture FX copied. Audio levels and particle settings kept.");
+        });
+        copyFx.ToolTip = "Replace this scene’s picture effects with the selected scene’s settings. Keep input gain, backing level and audio switches.";
         file = Btn("+ From file…", OpenFile);
-        left.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 8, 0, 12),
-            Children = { file, Caption("H.264 video, PNG or JPEG") } });
-        left.Children.Add(Caption(live ? "Live stays unchanged until you take this clip again." : "This preview is private. Apply, then take the clip."));
+        file.ToolTip = "Select one or more H.264 videos, PNGs or JPEGs";
+        add.Margin = new(8, 0, 0, 0);
+        add.Background = ColorOf("Mint"); add.Foreground = ColorOf("Ink");
+        DockPanel.SetDock(add, Dock.Right);
+        left.Children.Add(new DockPanel { Children = { add, sources } });
+        moreLayers = Btn("More controls", () => { advanced = !advanced; DrawStack(); });
+        moreLayers.ToolTip = "Reorder, resize, blend or remove a layer";
+        moreLayers.Margin = new(0);
+        DockPanel.SetDock(moreLayers, Dock.Right);
+        left.Children.Add(new DockPanel { Margin = new(0, 10, 0, 0), LastChildFill = false,
+            Children = { moreLayers, file, addDrawing, copyFx } });
         var right = new StackPanel();
         panel.Children.Add(right);
-        right.Children.Add(Caption($"FRONT TO BACK    /    UP TO {Layer.Limit} OVERLAYS"));
-        right.Children.Add(rows);
+        var opacity = Heading("OPACITY");
+        opacity.TextAlignment = TextAlignment.Right;
+        DockPanel.SetDock(opacity, Dock.Right);
+        right.Children.Add(new DockPanel { Children = { opacity, Heading("LAYERS") } });
+        right.Children.Add(layerRows);
         right.Children.Add(controls);
-        apply = Btn("Apply layers", () => DialogResult = true, true);
-        Row(apply, Btn("Cancel", Close));
-        RefreshStack();
-        timer.Tick += Tick;
-        Loaded += (_, _) => timer.Start();
-        Closed += (_, _) => { timer.Stop(); scene?.Dispose(); preview.Release(); };
+        return panel;
     }
-    static TextBlock Caption(string text) => new() { Text = text, Foreground = ColorOf("Muted"), FontSize = 13 };
+    void LayerMessage(string text)
+    {
+        if (!playing) return;
+        layerStatus.Text = text; layerStatus.Foreground = ColorOf("Mint");
+    }
+    List<PaintStroke>? SourceDrawing() => sources.SelectedItem is Source s
+        ? edits.TryGetValue(s.Clip, out var edit) ? edit.Drawing.Strokes : s.Clip.Drawing : null;
+    void SourceButtons()
+    {
+        add.IsEnabled = file.IsEnabled && sources.SelectedItem != null;
+        copyFx.IsEnabled = sources.SelectedItem != null;
+        addDrawing.IsEnabled = SourceDrawing() is { Count: > 0 };
+    }
+    void SelectStack()
+    {
+        sources.ItemsSource = available.Where(s => s.Clip != clip).ToArray();
+        sources.SelectedIndex = 0;
+        selected = Layers.Count + 1;
+        DrawStack();
+    }
     void OpenFile()
     {
-        var dlg = new OpenFileDialog { Title = "Choose a layer", Filter = "Video or image|*.mp4;*.mov;*.m4v;*.png;*.jpg;*.jpeg" };
+        int free = Layer.Limit - Layers.Count;
+        var dlg = new OpenFileDialog { Title = $"Choose up to {free} media overlays", Multiselect = free > 1,
+            Filter = "Video or image|*.mp4;*.mov;*.m4v;*.png;*.jpg;*.jpeg" };
         if (dlg.ShowDialog(this) != true) return;
-        var layer = new Layer { File = dlg.FileName };
-        if (layer.IsStill) layer.Opacity = 1;
-        Insert(layer);
+        if (dlg.FileNames.Length > free)
+        {
+            MessageBox.Show(this, $"This scene has room for {free} more overlays. Select fewer files.", "StageCue");
+            return;
+        }
+        foreach (var path in dlg.FileNames)
+            selected = StackClip.AddLayer(new Layer { File = path, Opacity = Layer.IsImage(path) ? 1 : .5f });
+        ReloadLayers();
     }
     void Insert(Layer layer)
     {
-        Layers.Add(layer);
-        selected = Layers.Count - 1;
-        RefreshStack();
+        if (Layers.Count >= Layer.Limit) return;
+        selected = StackClip.AddLayer(layer);
+        ReloadLayers();
     }
-    void RefreshStack()
+    void ReloadLayers()
     {
-        file.IsEnabled = Layers.Count < Layer.Limit;
-        add.IsEnabled = file.IsEnabled && sources.SelectedItem != null;
-        DrawControls();
-        scene?.Dispose();
-        scene = new Scene(draft, f => Path.IsPathRooted(f) ? f : show.PathOf(f));
-        started = false; apply.IsEnabled = false;
-        status.Text = "Loading preview…"; status.Foreground = ColorOf("Muted");
+        active!.LayersReady = false;
+        ResetPreview(); DrawStack(); RefreshRows();
     }
-    void Tick(object? sender, EventArgs args)
+    void AdjustLayer()
     {
-        if (scene == null) return;
-        try
+        redraw = true;
+        RefreshRows();
+    }
+    void OpacityRow(FrameworkElement label, string title, float value, Action<float> update)
+    {
+        var amount = Text($"{value:P0}", 47);
+        amount.TextAlignment = TextAlignment.Right;
+        var slider = new Slider { Minimum = 0, Maximum = 1, Value = value,
+            TickFrequency = .01, IsSnapToTickEnabled = true, SmallChange = .01, LargeChange = .1,
+            ToolTip = title + " opacity" };
+        System.Windows.Automation.AutomationProperties.SetName(slider, title + " opacity");
+        slider.ValueChanged += (_, _) =>
         {
-            double now = clock.Elapsed.TotalSeconds;
-            scene.Update(mixer, now, redraw);
-            redraw = false;
-            preview.Render(mixer, scene.Image, null, 1, 0, show, default, 1);
-            if (scene.Error != null) throw new InvalidDataException(scene.Error);
-            if (!scene.Ready || started) return;
-            scene.Play(now); started = true; apply.IsEnabled = true;
-            status.Text = "PRIVATE PREVIEW    /    MUTED"; status.Foreground = ColorOf("Mint");
-        }
-        catch (Exception ex)
+            update((float)slider.Value);
+            amount.Text = $"{slider.Value:P0}";
+            AdjustLayer();
+        };
+        DockPanel.SetDock(amount, Dock.Right);
+        if (!advanced)
         {
-            scene.Dispose(); scene = null; apply.IsEnabled = false;
-            status.Text = ex.Message; status.ToolTip = ex.Message; status.Foreground = ColorOf("Red");
+            amount.Foreground = ColorOf("Mint"); amount.FontWeight = FontWeights.SemiBold;
+            var name = new TextBlock { Text = title, ToolTip = title, FontSize = 14, FontWeight = FontWeights.SemiBold };
+            var row = new DockPanel { Children = { amount, name } };
+            var card = new StackPanel { Children = { row, slider } };
+            layerRows.Children.Add(new Border { Background = ColorOf("Line"), Padding = new(12, 8, 12, 4),
+                CornerRadius = new(7), Margin = new(0, 7, 0, 0), Child = card });
+            return;
         }
+        slider.Width = 100; slider.Margin = new(8, 0, 3, 0);
+        DockPanel.SetDock(slider, Dock.Right);
+        layerRows.Children.Add(new DockPanel { Height = 32, Margin = new(0, 4, 0, 0), Children = { amount, slider, label } });
     }
     void Move(int delta)
     {
-        var item = Layers[selected];
-        Layers.RemoveAt(selected);
-        selected += delta;
-        Layers.Insert(selected, item);
-        RefreshStack();
+        int other = selected + delta;
+        var order = Order;
+        bool Media(int i) => i != order.Paint && i != order.Fx;
+        if (Media(selected) && Media(other))
+        {
+            int a = order.MediaIndex(selected), b = order.MediaIndex(other);
+            (Layers[a], Layers[b]) = (Layers[b], Layers[a]);
+        }
+        else StackClip.Layout = order.Swap(selected, other);
+        selected = other;
+        ReloadLayers();
     }
-    void DrawControls()
+    void DrawStack()
     {
-        rows.Children.Clear(); controls.Children.Clear();
-        for (int i = Layers.Count - 1; i >= 0; i--)
+        controls.Visibility = addDrawing.Visibility = copyFx.Visibility = advanced ? Visibility.Visible : Visibility.Collapsed;
+        moreLayers.Content = advanced ? "Less" : "More controls";
+        file.IsEnabled = Layers.Count < Layer.Limit;
+        file.Content = file.IsEnabled ? "+ From file…" : "Stack full";
+        SourceButtons();
+        layerRows.Children.Clear(); controls.Children.Clear();
+        var order = Order;
+        for (int i = Layers.Count + 1; i >= 0; i--)
         {
             int index = i;
-            var button = Btn("", () => { selected = index; DrawControls(); });
-            button.Content = new TextBlock { Text = Path.GetFileName(Layers[i].File), ToolTip = Layers[i].File };
-            button.Margin = new(0, 5, 0, 0);
-            button.HorizontalContentAlignment = HorizontalAlignment.Left;
-            if (selected == i) { button.Background = ColorOf("Ink"); button.Foreground = ColorOf("Mint"); }
-            rows.Children.Add(button);
+            var button = Btn("", () => { selected = index; DrawStack(); });
+            string type, title;
+            float level;
+            Action<float> change;
+            if (i == order.Paint)
+            {
+                type = "DRAW";
+                int count = active!.Drawing.Strokes.Count;
+                title = count == 0 ? "Particles & drawing" : $"Drawing  ·  {count} " + (count == 1 ? "stroke" : "strokes");
+                level = order.PaintOpacity;
+                change = value => StackClip.Layout = Order with { PaintOpacity = value };
+            }
+            else if (i == order.Fx)
+            {
+                type = "FX"; title = "Picture FX";
+                level = order.FxOpacity;
+                change = value => StackClip.Layout = Order with { FxOpacity = value };
+            }
+            else
+            {
+                var media = Layers[order.MediaIndex(i)];
+                type = media.IsStill ? "IMAGE" : "VIDEO";
+                // A layered scene may reuse this video as its base under a different name.
+                title = available.FirstOrDefault(s => s.Clip.File == media.File && s.Clip.Layers.Count == 0)?.Clip.Name
+                    ?? Path.GetFileNameWithoutExtension(media.File);
+                button.ToolTip = media.File;
+                level = media.Opacity;
+                change = value => media.Opacity = value;
+            }
+            button.Content = new DockPanel { Children =
+            {
+                new TextBlock { Text = type, FontSize = 11, FontWeight = FontWeights.Bold, Width = 48,
+                    Foreground = ColorOf(i == selected ? "Ink" : "Muted") },
+                new TextBlock { Text = title }
+            } };
+            button.Margin = new(0);
+            button.Padding = new(10, 4, 10, 4);
+            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            if (selected == i) { button.Background = ColorOf("Mint"); button.Foreground = ColorOf("Ink"); }
+            OpacityRow(button, title, level, change);
         }
-        var bottom = Caption("Base    /    " + draft.Name);
-        bottom.Margin = new(0, 7, 0, 7); rows.Children.Add(bottom);
-        if (selected < 0)
-        {
-            controls.Children.Add(new TextBlock { Text = "Choose a video from the show or add a file. Each new layer starts on top.", TextWrapping = TextWrapping.Wrap, Margin = new(0, 14, 0, 0) });
-            return;
-        }
-        var layer = Layers[selected];
-        var up = Btn("Move up", () => Move(1)); up.IsEnabled = selected < Layers.Count - 1;
+        var bottom = Text("BASE     /     " + StackClip.Name, double.NaN);
+        bottom.Margin = new(10, 0, 0, 0);
+        bottom.ToolTip = StackClip.File;
+        OpacityRow(bottom, StackClip.Name + "   ·   Base", order.BaseOpacity, v => StackClip.Layout = Order with { BaseOpacity = v });
+        if (!advanced) return;
+        controls.Margin = new(0, 9, 0, 0);
+
+        bool paint = selected == order.Paint, fx = selected == order.Fx;
+        var layer = paint || fx ? null : Layers[order.MediaIndex(selected)];
+        var up = Btn("Move up", () => Move(1)); up.IsEnabled = selected < Layers.Count + 1;
         var down = Btn("Move down", () => Move(-1)); down.IsEnabled = selected > 0;
-        var remove = Btn("Remove", () => { Layers.RemoveAt(selected); selected = Math.Min(selected, Layers.Count - 1); RefreshStack(); });
-        controls.Children.Add(new WrapPanel { Children = { up, down, remove } });
-        var blend = new ComboBox { ItemsSource = Enum.GetValues<BlendMode>(), SelectedItem = layer.Blend, Width = 114, Margin = new(0, 0, 16, 0) };
-        blend.SelectionChanged += (_, _) => { layer.Blend = (BlendMode)blend.SelectedItem; redraw = true; };
-        var loop = new CheckBox { Content = "Loop", IsChecked = layer.Loop, VerticalAlignment = VerticalAlignment.Center, Visibility = layer.IsStill ? Visibility.Collapsed : Visibility.Visible };
-        loop.Click += (_, _) => layer.Loop = loop.IsChecked == true;
-        controls.Children.Add(new WrapPanel { Margin = new(0, 10, 0, 4), Children = { Caption("Blend    "), blend, loop } });
+        var edit = layer == null ? Btn(paint ? "Draw & particles" : "Audio & FX", () => Tab(paint)) : Btn("Remove", () =>
+        {
+            Layers.RemoveAt(order.MediaIndex(selected));
+            StackClip.Layout = order.RemoveMedia(selected);
+            selected = Math.Min(selected, Layers.Count + 1);
+            ReloadLayers();
+        });
+        controls.Children.Add(new WrapPanel { Children = { up, down, edit } });
+        if (!fx)
+        {
+            var blend = new ComboBox { ItemsSource = Enum.GetValues<BlendMode>(), SelectedItem = layer?.Blend ?? order.PaintBlend,
+                Width = 114, Margin = new(0, 0, 16, 0) };
+            blend.SelectionChanged += (_, _) =>
+            {
+                var mode = (BlendMode)blend.SelectedItem;
+                if (layer != null) layer.Blend = mode;
+                else StackClip.Layout = Order with { PaintBlend = mode };
+                AdjustLayer();
+            };
+            var loop = new CheckBox { Content = "Loop", IsChecked = layer?.Loop, VerticalAlignment = VerticalAlignment.Center,
+                Visibility = layer is { IsStill: false } ? Visibility.Visible : Visibility.Collapsed };
+            loop.Click += (_, _) => { layer!.Loop = loop.IsChecked == true; AdjustLayer(); };
+            controls.Children.Add(new WrapPanel { Margin = new(0, 10, 0, 4), Children = { Text("Blend", 82), blend, loop } });
+        }
         void Adjust(string title, float value, double min, double max, Action<float> update)
         {
-            var label = Caption(title); label.Width = 82;
-            var amount = Caption($"{value:P0}"); amount.Width = 60; amount.TextAlignment = TextAlignment.Right;
+            var amount = Text($"{value:P0}", 60); amount.TextAlignment = TextAlignment.Right;
             var slider = new Slider { Minimum = min, Maximum = max, Value = value, TickFrequency = .01, IsSnapToTickEnabled = true };
-            slider.ValueChanged += (_, _) => { update((float)slider.Value); amount.Text = $"{slider.Value:P0}"; redraw = true; };
+            slider.ValueChanged += (_, _) => { update((float)slider.Value); amount.Text = $"{slider.Value:P0}"; AdjustLayer(); };
             DockPanel.SetDock(amount, Dock.Right);
-            controls.Children.Add(new DockPanel { Margin = new(0, 4, 0, 0), Children = { label, amount, slider } });
+            controls.Children.Add(new DockPanel { Margin = new(0, 4, 0, 0), Children = { Text(title, 82), amount, slider } });
         }
-        Adjust("Opacity", layer.Opacity, 0, 1, v => layer.Opacity = v);
+        if (layer == null)
+        {
+            var hint = Text(paint ? "One layer holds all the strokes in this scene. Set opacity to zero to hide them."
+                : "Adjust the strength of the picture effects here. Particle audio and backing volume stay independent.", double.NaN);
+            hint.TextWrapping = TextWrapping.Wrap; hint.Margin = new(0, 12, 0, 0); controls.Children.Add(hint);
+            return;
+        }
         Adjust("Size", layer.Size, .05, 1, v => layer.Size = v);
         Adjust("Horizontal", layer.X, -.5, .5, v => layer.X = v);
         Adjust("Vertical", layer.Y, -.5, .5, v => layer.Y = v);

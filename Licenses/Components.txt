@@ -1,3 +1,10 @@
+Microsoft.ML.OnnxRuntime and Microsoft.ML.OnnxRuntime.Managed 1.24.4
+Copyright (c) Microsoft Corporation. See ONNX-Runtime.txt and ONNX-Notices.txt.
+
+OpenCV Zoo MediaPipe palm detection and hand pose models, February 2023
+Apache License 2.0. See OpenCV-Zoo.txt. Models distributed without changes.
+https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models
+
 NAudio 2.2.1 and NAudio components © Mark Heath 2023
 Vortice.Direct3D11, DXGI, DirectX and MediaFoundation 3.9.0 and Vortice.Mathematics 2.1.0
 Copyright (c) Amer Koleci and Contributors

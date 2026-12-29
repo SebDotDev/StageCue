@@ -10,6 +10,12 @@ public sealed class Transport(Mixer mixer, Show show, Action<string> status) : I
     public bool Waiting { get; private set; }
     public float A = 1, B, Master = 1;
     public double Blend;
+    public SceneFrame ProgramFrame => Live?.Frame ?? default;
+    public SceneFrame NextFrame => Standby?.Frame ?? default;
+    // Backing is continuous, even through a dip or a manual blackout.
+    public double BackingLevel => Mixing && Standby != null && Live != null
+        ? Live.Mix.BackingLevel * (1 - Blend) + Standby.Mix.BackingLevel * Blend
+        : Live?.Mix.BackingLevel ?? show.BackingLevel;
     double mixStart, mixTime, blackStart, blackTime, blackFrom = 1, timeout;
     bool dip;
     string? reported;
@@ -18,7 +24,7 @@ public sealed class Transport(Mixer mixer, Show show, Action<string> status) : I
         if (Mixing) return;
         Waiting = false;
         if (Standby is { Current: true, Error: null } && Standby.Clip == clip) return;
-        Standby?.Dispose(); Standby = clip == null ? null : new(clip, show.PathOf);
+        Standby?.Dispose(); Standby = clip == null ? null : new(clip, show.PathOf, show.Owner(clip));
     }
     public void Refresh() => Prepare(show.Next(Live?.Clip));
     public void Request(Clip? clip, double now)
@@ -51,10 +57,16 @@ public sealed class Transport(Mixer mixer, Show show, Action<string> status) : I
         Black = !Black; blackStart = now; blackFrom = Master; blackTime = show.Seconds;
         status(Black ? "Blackout • audio continues" : "Returning to live visuals");
     }
-    public void Step(double now)
+    public void Step(double now, AudioLevels input = default, double dt = 0)
     {
-        Live?.Update(mixer, now);
-        Standby?.Update(mixer, now);
+        void Update(Scene? scene)
+        {
+            if (scene == null) return;
+            scene.Follow(show.MixFor(scene.Song, scene.Clip), input, dt);
+            scene.Update(mixer, now);
+        }
+        Update(Live);
+        Update(Standby);
         if (Live?.Error != null && reported != Live.Error) { status("Holding frame • " + Live.Error); reported = Live.Error; }
         if (Waiting)
         {
@@ -81,6 +93,6 @@ public sealed class Transport(Mixer mixer, Show show, Action<string> status) : I
         }
         Master = (float)(blackFrom + ((Black ? 0 : 1) - blackFrom) * Fade.Progress(now, blackStart, blackTime));
     }
-    public void Draw(Surface screen, AudioLevels pulse) => screen.Render(mixer, Live?.Image, Standby?.Image, A, B, show, pulse, Master);
+    public void Draw(Surface screen) => screen.Render(mixer, ProgramFrame, NextFrame, A, B, Master);
     public void Dispose() { Live?.Dispose(); Standby?.Dispose(); }
 }

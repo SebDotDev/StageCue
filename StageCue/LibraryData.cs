@@ -12,12 +12,18 @@ internal sealed record FormatChoice(string Url, int Width, int Height, string Th
 }
 internal sealed record ResultClip(Credit By, string Title, int Duration, string Poster, FormatChoice File, FormatChoice Small, DateTime Saved)
 {
-    public string Key => By.Provider + "-" + By.Id;
-    public bool Demo => By.Provider == "StageCue";
+    public bool Installed { get; init; }
+    public string? Song { get; init; }
+    public string Tags { get; init; } = "";
+    public string Key => (Installed ? "Loop-" : "") + By.Provider + "-" + By.Id;
+    public bool Demo => !Installed && By.Provider == "StageCue";
+    public bool Offline => Demo || Installed;
     public string Resolution => $"{File.Width} × {File.Height}";
 }
+internal sealed record InstalledLoop(Credit By, string Title, int Duration, int Width, int Height, string Tags, string? Song = null);
 internal sealed record LibraryQuery(int Source, string Keyword, int Orientation, int Resolution, int Length)
 {
+    public string? Song { get; init; }
     public bool Accept(ResultClip x)
     {
         int w = x.File.Width, h = x.File.Height;

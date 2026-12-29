@@ -82,7 +82,7 @@ public partial class Desk
         {
             insertSlot = fileHover ? n : -1;
             Insertion.Visibility = Visibility.Collapsed;
-            BoardHint.Text = fileHover ? "Drop to append videos" : "Release outside to cancel";
+            BoardHint.Text = fileHover ? "Drop to append media" : "Release outside to cancel";
             return;
         }
         int row = (int)((p.Y + ClipScroll.VerticalOffset) / SlotHeight);
@@ -131,7 +131,7 @@ public partial class Desk
         if (OverlayProblem(target) is string problem) { Status(problem); return; }
         if (!File.Exists(show.PathOf(source.File))) { Status("Missing overlay • " + source.File); return; }
         // Replace the list so a preloaded scene refreshes and the live scene keeps its stack.
-        target.Layers = [.. target.Layers, Layer.FromClip(source)];
+        target.AddLayer(Layer.FromClip(source));
         Changed();
         Status($"{source.Name} added over {target.Name} • " +
             (target == transport.Live?.Clip ? "Take the clip again to show changes" : "Use Layers to adjust or remove"));
@@ -216,7 +216,7 @@ public partial class Desk
             fileHover = true; PositionMarker(e.GetPosition(ClipZone));
             int slot = insertSlot;
             var files = DroppedVideos(e.Data);
-            if (files.Length == 0) { Status("Drop local MP4, M4V or MOV files"); return; }
+            if (files.Length == 0) { Status("Drop local MP4, M4V, MOV, PNG or JPEG files"); return; }
             e.Effects = DragDropEffects.Copy;
             Dispatcher.BeginInvoke(new Action(() => Dialog(() => AcceptDrop(song, files, slot))));
         }
@@ -226,7 +226,7 @@ public partial class Desk
     static string[] DroppedVideos(IDataObject data)
     {
         if (data.GetData(DataFormats.FileDrop) is not string[] paths) return [];
-        return paths.Where(p => Path.GetExtension(p).ToLowerInvariant() is ".mp4" or ".m4v" or ".mov").ToArray();
+        return paths.Where(p => Layer.IsImage(p) || Path.GetExtension(p).ToLowerInvariant() is ".mp4" or ".m4v" or ".mov").ToArray();
     }
     void AcceptDrop(Song song, string[] files, int slot)
     {

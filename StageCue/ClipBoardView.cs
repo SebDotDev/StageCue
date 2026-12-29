@@ -4,7 +4,7 @@ public partial class Desk
 {
     const int Columns = 4;
     const double SlotWidth = 177, SlotHeight = 126;
-    const string Instructions = "Drag to center for overlay  ·  Edge to reorder";
+    const string Instructions = "Drag to layer";
     readonly Dictionary<int, Tile> tiles = [];
     readonly Dictionary<Song, TextBlock> songMarks = [];
     readonly Dictionary<Guid, double> scrollBySong = [];
@@ -17,6 +17,7 @@ public partial class Desk
         public required Border Frame, Badge;
         public required TextBlock State, Fallback;
         public required Image Still;
+        public required Button Draw;
         public bool Missing;
     }
     static Brush Paint(string hex)
@@ -29,6 +30,7 @@ public partial class Desk
     void Browse(Song song)
     {
         if (selected == song) return;
+        ClosePad();
         selected = song;
         RenderList();
     }
@@ -44,11 +46,16 @@ public partial class Desk
         Setlist.Children.Clear(); songMarks.Clear();
         SelectedName.Text = selected?.Name ?? "Select a song"; SelectedName.ToolTip = selected?.Name;
         ImportClips.IsEnabled = ImportTrack.IsEnabled = selected != null;
+        SongFx.IsEnabled = selected != null;
+        SongFx.Content = selected?.Mix == null ? "Song FX" : "● Song FX";
+        SongFx.Foreground = selected?.Mix == null ? Brushes.WhiteSmoke : BrushOf("Mint");
+        SongFx.ToolTip = selected == null ? null : "Edit audio and visuals for " + selected.Name;
         ImportTrack.Content = selected?.Track == null ? "+ Track" : "Replace";
         ImportTrack.ToolTip = selected == null ? null : "Set backing for " + selected.Name + " • map Start backing in Key & MIDI mapper";
         int n = selected?.Clips.Count ?? 0;
+        EditScenes.IsEnabled = n > 0;
         ClipCount.Text = $"{n:00}  {(n == 1 ? "CLIP" : "CLIPS")}";
-        EmptyText.Text = selected == null ? "Add a song to start a setlist" : n == 0 ? "Drop video files here\nor choose + Clips" : "";
+        EmptyText.Text = selected == null ? "Add a song to start a setlist" : n == 0 ? "Drop videos or images here\nor choose + Clips" : "";
         int si = 0;
         foreach (var song in show.Songs)
         {
@@ -167,15 +174,26 @@ public partial class Desk
             Child = state
         };
         preview.Children.Add(image); preview.Children.Add(fallback); preview.Children.Add(number); preview.Children.Add(badge);
-        var layers = Sheet.Btn(clip.Layers.Count == 0 ? "Layers" : $"Layers  {clip.Layers.Count + 1}", () => EditLayers(clip));
-        layers.HorizontalAlignment = HorizontalAlignment.Left; layers.VerticalAlignment = VerticalAlignment.Bottom;
-        layers.Margin = new(4); layers.Padding = new(7, 3, 7, 3); layers.MinHeight = 22; layers.FontSize = 11;
-        layers.Background = numberFill; layers.Foreground = BrushOf(clip.Layers.Count == 0 ? "Muted" : "Mint");
-        layers.ToolTip = "Preview and stack videos or images over this clip";
-        layers.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("Visibility") { Source = OpenStock });
-        preview.Children.Add(layers);
+        Button Tool(string title, string hint, HorizontalAlignment side, bool custom, Action editScene)
+        {
+            var button = Sheet.Btn(title, editScene);
+            button.HorizontalAlignment = side; button.VerticalAlignment = VerticalAlignment.Bottom;
+            button.Margin = new(2); button.Padding = new(5, 4, 5, 4); button.MinHeight = 25; button.FontSize = 12;
+            button.Background = custom ? BrushOf("Mint") : numberFill;
+            button.Foreground = custom ? BrushOf("Ink") : side == HorizontalAlignment.Left ? Brushes.WhiteSmoke : BrushOf("Mint");
+            button.ToolTip = hint;
+            button.SetBinding(VisibilityProperty, new System.Windows.Data.Binding("Visibility") { Source = OpenStock });
+            preview.Children.Add(button);
+            return button;
+        }
+        Tool(clip.Layers.Count == 0 ? "Layers" : $"Layers  {clip.Layers.Count + 1}", "Arrange videos, images, particles and effects",
+            HorizontalAlignment.Left, clip.Layers.Count > 0 || clip.Layout != null, () => EditLayers(clip));
+        bool custom = clip.Mix != null || clip.Drawing is { Count: > 0 } || clip.ParticleAudio?.Enabled == true;
+        var draw = Tool("Draw", "Open the drawing pad for " + clip.Name, HorizontalAlignment.Center, false, () => TogglePad(clip));
+        Tool(custom ? "● Edit" : "Edit", "Edit drawing, particles, input gain and visual effects privately",
+            HorizontalAlignment.Right, custom, () => EditMix(clip));
         grid.Children.Add(preview);
-        var tile = new Tile { Clip = clip, Path = show.PathOf(clip.File), Frame = frame, Badge = badge, State = state, Fallback = fallback, Still = image };
+        var tile = new Tile { Clip = clip, Path = show.PathOf(clip.File), Frame = frame, Badge = badge, State = state, Fallback = fallback, Still = image, Draw = draw };
         frame.MouseEnter += (_, _) => { frame.Background = hoverFill; SetMarker(tile); };
         frame.MouseLeave += (_, _) => { frame.Background = tileFill; SetMarker(tile); };
         frame.MouseRightButtonUp += (_, e) =>
@@ -186,7 +204,11 @@ public partial class Desk
         };
         frame.MouseLeftButtonDown += (_, e) =>
         {
-            if (library || e.Handled || e.ClickCount != 1 || editing || busy || (!IsActive && !Simulated(e))) return;
+            if (library || e.Handled || editing || busy || (!IsActive && !Simulated(e))) return;
+            // A cancelled first press can still be followed by a Windows double-click.
+            // A successful take already closed Draw, so its second press cannot fire again.
+            int clicks = smoke && e is TestPointer test ? test.Clicks : e.ClickCount;
+            if (clicks != 1 && !(clicks == 2 && padClip != null)) return;
             e.Handled = true;
             if (e.OriginalSource is DependencyObject source && IsChildOfButton(source, frame)) return;
             BeginPointer(clip, PointFor(e));
@@ -229,6 +251,10 @@ public partial class Desk
     void SetMarker(Tile t)
     {
         bool on = t.Clip == transport.Live?.Clip, up = t.Clip == transport.Standby?.Clip;
+        bool drawing = t.Clip == padClip;
+        t.Draw.Background = drawing ? BrushOf("Mint") : numberFill;
+        t.Draw.Foreground = BrushOf(drawing ? "Ink" : "Mint");
+        t.Draw.ToolTip = drawing ? "Close drawing pad" : on ? "Draw on the live scene" : "Draw privately without taking this scene live";
         string text = on ? "● LIVE" : t.Missing ? "MISSING" : up ? transport.Mixing ? "MIXING" : "NEXT" : "";
         var accent = BrushOf(on ? "Mint" : t.Missing ? "Red" : "Gold");
         t.Badge.Background = accent; t.Badge.Visibility = text == "" ? Visibility.Collapsed : Visibility.Visible;

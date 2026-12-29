@@ -33,7 +33,10 @@ public partial class Desk
             await Until(() => tiles.Count == 8 && tiles.Values.All(t => t.Still.Source != null));
             await Task.Delay(250);
             Snapshot(Path.ChangeExtension(path, "png"));
-            var layers = new LayerEditor(this, show, transport.Live.Clip, mixer, true)
+            CheckMenus(path, Check);
+            await CheckDrawPad(path, Until, Check);
+            var layers = new ReactionEditor(this, show, mixer, transport.Live.Clip, transport.Live.Clip,
+                () => default, "Backing track", transport, layers: true)
             {
                 WindowStartupLocation = WindowStartupLocation.Manual, Left = desk.Work.X, Top = desk.Work.Y, ShowActivated = false
             };
@@ -45,18 +48,41 @@ public partial class Desk
             }
             finally { layers.Close(); }
             Check(transport.Live.Clip.Layers.Count == 0 && transport.Live.Current, "private edits leave live cue unchanged");
-            var effects = new ReactionEditor(this, show, mixer, () => transport.Live?.Image, () => default, "Backing track")
+            var sceneClip = transport.Standby!.Clip;
+            var effects = new ReactionEditor(this, show, mixer, sceneClip, transport.Live.Clip, () => default, "Backing track", transport)
             {
                 WindowStartupLocation = WindowStartupLocation.Manual, Left = desk.Work.X, Top = desk.Work.Y, ShowActivated = false
             };
             try
             {
                 effects.Show();
-                await effects.CheckPreview(Until, Check, (surface, settings, levels) =>
-                    Snapshot(Path.ChangeExtension(path, "effects.png"), effects, surface, transport.Live.Image, settings, levels));
+                await effects.CheckPreview(Until, Check, (surface, frame) =>
+                    Snapshot(Path.ChangeExtension(path, "effects.png"), effects, surface, frame), sceneClip);
             }
             finally { effects.Close(); }
-            Check(show.Effects == new AudioEffects() && audio.PlayingFile == null && !audio.Capturing, "test beat leaves show and audio devices unchanged");
+            Check(sceneClip.Mix == null && !dirty && show.Effects == new AudioEffects() && audio.PlayingFile == null && !audio.Capturing,
+                "closing a private edit leaves scene, show and devices unchanged");
+            await CheckPaintEditor(path, Until, Check);
+            var originalLive = transport.Live;
+            var originalNext = transport.Standby;
+            ApplyMix(sceneClip, effects);
+            await Until(() => NextFx.Text == "SCENE FX" && tiles.Values.All(t => t.Still.Source != null));
+            Check(dirty && transport.Live == originalLive && transport.Standby == originalNext &&
+                transport.NextFrame.Mix == effects.PreviewMix && transport.ProgramFrame.Mix == show.Defaults &&
+                Math.Abs(audio.Gain - Gain.Value) < .001, "applying to Next updates only its preview and keeps live gain and playback");
+            var song = show.Songs[0];
+            var songEditor = new ReactionEditor(this, show, mixer, song, originalLive.Clip, () => default, "Backing track");
+            songEditor.SetLevel("Scanlines", .2);
+            ApplyMix(song, songEditor); songEditor.Close();
+            await Until(() => LiveFx.Text == "SONG FX" && transport.NextFrame.Mix.Lines == .2);
+            Check(transport.ProgramFrame.Mix.Lines == .2 && transport.NextFrame.Mix.Light == 1.25 &&
+                show.Lines == 0 && originalLive.Clip.Mix == null, "song edits reach live and next without overwriting scene edits or show defaults");
+            var general = new ReactionEditor(this, show, mixer, null, originalLive.Clip, () => default, "Backing track");
+            general.SetLevel("Input gain", 2);
+            ApplyMix(null, general); general.Close();
+            await Until(() => transport.ProgramFrame.Mix.Sensitivity == 2);
+            Check(Sensitivity.Value == 2 && transport.NextFrame.Mix.Sensitivity == 2.5, "Show FX updates console defaults and preserves scene input gain");
+            Sensitivity.Value = 1.5;
             var testBox = new System.Drawing.Rectangle(desk.Work.Left - 2400, 0, 1280, 720);
             Check(Layout.Read().Screens.All(s => !s.Area.IntersectsWith(testBox)), "test rectangle fully outside desktop");
             var dummy = new Projector(new("fake", "offscreen", testBox, testBox, false), _ => { }) { Topmost = false };
@@ -65,8 +91,9 @@ public partial class Desk
                 Check(dummy.Lock.InPlace, "borderless output positioned before showing");
                 dummy.Show();
                 await Task.Delay(120);
-                Check(dummy.Lock.InPlace && !dummy.ShowActivated && dummy.Screen.HidePointer, "offscreen fullscreen window and cursor policy");
-                transport.Draw(dummy.Screen, default);
+                Check(dummy.Lock.InPlace && !dummy.ShowActivated && dummy.Screen.HidePointer && dummy.Screen.PointerHandle == 0 &&
+                    ProgramView.PointerHandle != 0 && NextView.PointerHandle != 0, "only the projector has a hidden pointer");
+                transport.Draw(dummy.Screen);
                 Check(dummy.Screen.Frames == 1, "third swap chain renders offscreen");
                 dummy.Lock.Hide();
             }
@@ -92,14 +119,28 @@ public partial class Desk
             Crossfade.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(!show.Dip, "reselecting Crossfade keeps both scenes overlapping");
             Duration.Value = 1.2;
+            LiveDraw.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PadInput(PaintAction.Start, 200, 180, 800, 450);
+            Check(padLive == transport.Live && padDraft!.Painting, "drawing on program before a keyboard take");
             var keyEvent = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(this), Environment.TickCount, Key.Space) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
             RaiseEvent(keyEvent); Check(keyEvent.Handled, "WPF Space event consumed");
+            Check(padClip == null && transport.Live.Draft == null && !DrawPad.IsVisible, "a new cue disarms the pad before the transition");
             await Until(() => transport.Mixing && transport.B >= .45);
             Check(transport.A > 0 && transport.B > 0, "Space routes to crossfade");
+            Check(Math.Abs(audio.Gain - Gain.Value * (1 - .4 * transport.Blend)) < .001, "backing follows the crossfade under the local master");
             Snapshot(Path.ChangeExtension(path, "crossfade.png"));
             await Until(() => !transport.Mixing && transport.Standby?.Ready == true);
             Duration.Value = .4;
             Check(transport.Live.Clip == show.Cues.ElementAt(1), "second clip live");
+            Check(Math.Abs(audio.Gain - Gain.Value * .6) < .001 && transport.Live.Mix.Sensitivity == 2.5 &&
+                transport.Live.Mix.Effects == effects.PreviewMix.Effects, "scene levels and reaction follow a keyboard take");
+            var revert = new ReactionEditor(this, show, mixer, sceneClip, sceneClip, () => default, "Backing track");
+            revert.ResetMix();
+            ApplyMix(sceneClip, revert); revert.Close();
+            await Until(() => transport.Live.Mix == show.SongDefaults(song) && LiveFx.Text == "SONG FX");
+            Check(sceneClip.Mix == null && transport.Live == originalNext && Math.Abs(audio.Gain - Gain.Value) < .001,
+                "use song defaults clears every live override and preserves playback");
+            song.Mix = null; RenderList();
             Cue(show.Songs[0].Clips.Last()); await Until(() => transport.Live.Clip == show.Songs[0].Clips.Last() && transport.Standby?.Ready == true);
             Trigger("Key D1"); Check(!transport.Waiting && !transport.Mixing, "song end holds");
             Trigger("Key B"); await Until(() => transport.Master == 0);
@@ -126,57 +167,176 @@ public partial class Desk
         catch (Exception ex) { log.WriteLine(ex); }
         finally { log.Flush(); Application.Current.Shutdown(result); }
     }
-    void Snapshot(string output, Window? editor = null, Surface? preview = null, Texture? picture = null,
-        Show? previewSettings = null, AudioLevels previewLevels = default)
+    WriteableBitmap Snapshot(string output, Window? editor = null, Surface? preview = null, SceneFrame picture = default)
     {
         Window window = editor ?? this;
         window.UpdateLayout();
-        int w = (int)window.ActualWidth, h = (int)window.ActualHeight;
+        var content = (FrameworkElement)window.Content;
+        int w = (int)content.ActualWidth, h = (int)content.ActualHeight;
         var bmp = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(window);
         var write = new WriteableBitmap(bmp);
-        void Add(Surface surface, Texture? t, Show? data, bool program = false)
+        void Add(Surface surface, SceneFrame frame, bool program = false)
         {
             var rc = surface.TransformToAncestor(window).TransformBounds(new Rect(surface.RenderSize));
             int rw = (int)rc.Width, rh = (int)rc.Height;
             using var rt = mixer.Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)rw, (uint)rh, 1, 1, BindFlags.RenderTarget));
             using var view = mixer.Device.CreateRenderTargetView(rt);
             using var dest = mixer.Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)rw, (uint)rh, 1, 1, BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Read));
-            if (program) mixer.Draw(view, rw, rh, t, transport.Standby?.Image, transport.A, transport.B, data, pulse, transport.Master);
-            else mixer.Draw(view, rw, rh, t, null, 1, 0, data, previewLevels, 1);
+            if (program) mixer.Draw(view, rw, rh, frame, transport.NextFrame, transport.A, transport.B, transport.Master);
+            else mixer.Draw(view, rw, rh, frame);
             mixer.Context.CopyResource(dest, rt);
             var map = mixer.Context.Map(dest, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None);
             write.WritePixels(new Int32Rect((int)rc.Left, (int)rc.Top, rw, rh), map.DataPointer, (int)map.RowPitch * rh, (int)map.RowPitch);
             mixer.Context.Unmap(dest, 0);
         }
-        if (preview != null) Add(preview, picture, previewSettings ?? show);
-        else if (library) Add(SilentSurface, silent?.Image, null);
-        else { Add(ProgramView, transport.Live?.Image, show, true); Add(NextView, transport.Standby?.Image, null); }
+        if (preview != null) Add(preview, picture);
+        else if (library) Add(SilentSurface, new(silent?.Image, SceneMix.Neutral));
+        else
+        {
+            Add(ProgramView, transport.ProgramFrame, true);
+            if (padClip != null) Add(PadSurface, PadFrame);
+            else Add(NextView, transport.NextFrame);
+        }
         var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(write));
         using var stream = File.Create(output); enc.Save(stream);
+        return write;
+    }
+
+    void CheckMenus(string path, Action<bool, string> check)
+    {
+        // Arrange the real popup contents offscreen without moving focus away from the operator.
+        foreach (var (menu, count) in new[] { (FileMenu, 5), (SetupMenu, 2) })
+        {
+            var popup = (System.Windows.Controls.Primitives.Popup)menu.Template.FindName("PART_Popup", menu);
+            var panel = popup.Child;
+            panel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            panel.Arrange(new Rect(panel.DesiredSize));
+            panel.UpdateLayout();
+            var actions = menu.Items.OfType<MenuItem>().ToArray();
+            check(menu.IsVisible && menu.ActualWidth < 120 && actions.Length == count &&
+                actions.All(item => item.Icon != null && item.ActualHeight >= 32 && item.ActualWidth >= 180),
+                $"{menu.Header} menu has {count} labeled actions with icons");
+            var bmp = new RenderTargetBitmap((int)Math.Ceiling(panel.RenderSize.Width), (int)Math.Ceiling(panel.RenderSize.Height), 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(panel);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bmp));
+            using var stream = File.Create(Path.ChangeExtension(path, $"{menu.Header}.png"));
+            encoder.Save(stream);
+        }
+    }
+
+    async Task CheckDrawPad(string path, Func<Func<bool>, Task> until, Action<bool, string> check)
+    {
+        void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        void Drag(PaintAction action, int x, int y) => PadSurface.PaintInput!(action, x, y, 800, 450);
+        var live = transport.Live!; var standby = transport.Standby!;
+        Click(LiveDraw);
+        await until(() => PadSurface.Frames > 1);
+        check(PadSurface.HasBrushCursor && PadSurface.PointerHandle != 0 && PadSurface.PointerHandle != ProgramView.PointerHandle,
+            "the operator pad has a native high-contrast drawing cursor");
+        check(!NextView.IsVisible && !Go.IsVisible && DrawPad.IsVisible && PadOptions.IsVisible && PadFrame.Image == null
+            && live.Draft == padDraft && PadTrail && PadTool == PaintTool.Ink, "Draw on LIVE opens a blank video-free pad with fading ink");
+        check(DrawPad.TranslatePoint(new Point(0, DrawPad.ActualHeight), Workspace).Y <=
+            PadOptions.TranslatePoint(new Point(0, 0), Workspace).Y && padDensity.IsVisible && padSpeed.IsVisible &&
+            padSpeed.TranslatePoint(new Point(0, padSpeed.ActualHeight), PadOptions).Y <= PadOptions.ActualHeight,
+            "all five brush settings fit between the drawing pad and audio controls");
+        for (int i = 0; i < 70; i++)
+        {
+            Drag(i == 0 ? PaintAction.Start : PaintAction.Move, 60 + i * 10, 225 + (int)(108 * Math.Sin(i * .108)));
+            if (i % 4 == 0) await Task.Delay(20);
+        }
+        await until(() => live.Frame.Drawing != null);
+        check(PadFrame.Image == live.Frame.Drawing && PadFrame.Image != live.Frame.Image && PadFrame.Stack == null &&
+            transport.Standby == standby && standby.Draft == null && !dirty, "the pad uses only live ink, leaving both decoders and the show unchanged");
+        Snapshot(Path.ChangeExtension(path, "pad.png"));
+        Drag(PaintAction.End, 754, 310);
+        Click(PadDone);
+        int before = NextView.Frames;
+        await until(() => NextView.Frames > before && live.Frame.Drawing == null);
+        check(NextView.IsVisible && Go.IsVisible && !DrawPad.IsVisible && live.Draft == null && live.Clip.Drawing == null,
+            "Done removes the temporary trail and restores Next and the cue controls");
+        Click(QuickDraw);
+        PadMode.SelectedIndex = 1;
+        Drag(PaintAction.Start, 200, 225);
+        check(padLive == live && padDraft!.Visible.Single().Points[0] == new PaintPoint(.25f, .5f), "toolbar Draw maps pad positions to the live picture");
+        Drag(PaintAction.Leave, 0, 0);
+        check(padDraft!.Visible.Count == 0, "Follow lifts on leaving the pad");
+        PadMode.SelectedIndex = 2;
+        PadBrush.SelectedItem = PaintTool.Neon;
+        Drag(PaintAction.Start, 140, 120);
+        await until(() => live.Frame.Drawing != null);
+        Drag(PaintAction.Move, 400, 300);
+        Drag(PaintAction.End, 660, 120);
+        before = PadSurface.Frames;
+        await until(() => PadSurface.Frames > before && !padDensity.IsVisible && padSize.IsVisible && padNeonNote.IsVisible);
+        check(PadKeep && !PadTake.IsVisible && PadFrame.Image == transport.ProgramFrame.Drawing &&
+            live.Clip.Drawing?.Single().Points.Count == 3 && !padCloseness.IsVisible,
+            "live Neon Keep draws on the program texture, with width and no particle sliders");
+        var neon = Snapshot(Path.ChangeExtension(path, "neon.png"));
+        bool HasInk(Surface surface)
+        {
+            var rc = surface.TransformToAncestor(this).TransformBounds(new Rect(surface.RenderSize));
+            int x = (int)(rc.Left + rc.Width / 2), y = (int)(rc.Top + rc.Height * 2 / 3);
+            int[] pixels = new int[121];
+            neon.CopyPixels(new Int32Rect(x - 5, y - 5, 11, 11), pixels, 44, 0);
+            return pixels.Count(p => (p & 255) > 205 && (p >> 8 & 255) > 205 && (p >> 16 & 255) > 205) > 2;
+        }
+        check(HasInk(PadSurface) && HasInk(ProgramView), "the end of the kept Neon stroke is visible in both rendered pictures");
+        Click(PadDone);
+        before = NextView.Frames;
+        await until(() => NextView.Frames > before);
+        check(live.Frame.Drawing != null && live.Clip.Drawing?.Single().Tool == PaintTool.Neon && live.Draft == null,
+            "closing Draw keeps the live Neon layer on air after release");
+        Click(LiveDraw); Click(PadClear);
+        await until(() => live.Frame.Drawing == null);
+        Click(tiles[1].Draw);
+        await until(() => privateInk != null && PadSurface.IsVisible);
+        check(padClip == standby.Clip && live.Draft == null && PadKeep && PadTake.IsVisible && transport.Live == live && transport.Standby == standby,
+            "scene Draw targets a private scene without taking it live or changing standby");
+        PadBrush.SelectedItem = PaintTool.Neon;
+        Drag(PaintAction.Start, 150, 200); Drag(PaintAction.End, 580, 280);
+        check(standby.Clip.Drawing?.Single().Points.Count == 2 && dirty && live.Clip.Drawing == null &&
+            PadFrame.Image == privateInk && PadFrame.Image != standby.Image, "Keep stores a stroke only on the named scene");
+        Click(PadUndo); check(standby.Clip.Drawing == null, "pad undo restores the scene");
+        Click(PadRedo); check(standby.Clip.Drawing?.Count == 1, "pad redo restores the stroke");
+        Click(PadClear); check(standby.Clip.Drawing == null, "clear removes the selected drawing");
+        Click(tiles[0].Draw);
+        check(live.Draft == padDraft && padLive == live && privateInk == null && PadTrail, "live tile switches back without carrying private marks");
+        PadBrush.SelectedItem = PaintTool.Ink;
+        check(padDensity.IsVisible && padCloseness.IsVisible && !padNeonNote.IsVisible, "Ink brings back particle settings after Neon");
+        Click(tiles[0].Draw);
+        dirty = false; TitleBar();
+        await until(() => live.Draft == null && live.Frame.Drawing == null && standby.Frame.Drawing == null);
     }
 }
 
 public sealed partial class ReactionEditor
 {
-    internal async Task CheckPreview(Func<Func<bool>, Task> until, Action<bool, string> check, Action<Surface, Show, AudioLevels> snapshot)
+    DockPanel Level(string title) => levelsPanel.Children.OfType<DockPanel>()
+        .Single(row => row.Children.OfType<TextBlock>().First().Text == title);
+    internal void SetLevel(string title, double value) => Level(title).Children.OfType<Slider>().Single().Value = value;
+    internal void ResetMix() => reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    internal async Task CheckPreview(Func<Func<bool>, Task> until, Action<bool, string> check, Action<Surface, SceneFrame> snapshot, Clip expected)
     {
-        var preset = ((DockPanel)Body.Children[1]).Children.OfType<StackPanel>().Last()
+        var preset = effectPanel.Children.OfType<StackPanel>().Last()
             .Children.OfType<WrapPanel>().SelectMany(p => p.Children.OfType<Button>()).Single(b => b.Content as string == "Bass pulse");
         preset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        var hue = (DockPanel)rows.Children[3];
+        var hue = (DockPanel)rows.Children[5];
         hue.Children.OfType<ComboBox>().Single().SelectedItem = AudioBand.Highs;
         hue.Children.OfType<Slider>().Single().Value = .6;
+        SetLevel("Input gain", 2.5); SetLevel("Backing level", .6); SetLevel("Brightness", 1.25);
+        SetLevel("Glow", .7);
+        Level("Glow").Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(Overrides is { Glow: null, Light: 1.25, Sensitivity: 2.5, BackingLevel: .6 } && PreviewMix.Glow == parent.Glow,
+            "row reset restores only the inherited control");
         simulate.IsChecked = true;
-        await until(() => preview.Frames > 2 && pulse.Bass > .3f);
-        check(Effects.Zoom.Amount > 0 && Effects.Hue == new Modulation(AudioBand.Highs, .6f), "preset, frequency selector, strength and private beat render");
-        snapshot(preview, draft, pulse);
+        await until(() => preview.Frames > 2 && scene?.Ready == true && pulse.Bass > .3f);
+        check(scene!.Clip.Id == expected.Id, "private preview uses the chosen scene");
+        check(PreviewMix.Effects.Zoom.Amount > 0 && PreviewMix.Effects.Hue == new Modulation(AudioBand.Highs, .6f), "preset, frequency selector, strength and private beat render");
+        snapshot(preview, scene.Frame with { Mix = PreviewMix, Pulse = pulse });
     }
-}
-
-public sealed partial class LayerEditor
-{
-    internal async Task CheckEditing(Func<Func<bool>, Task> until, Action<bool, string> check, Action<Surface, Texture> snapshot)
+    internal async Task CheckEditing(Func<Func<bool>, Task> until, Action<bool, string> check, Action<Surface, SceneFrame> snapshot)
     {
         void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Button Control(string name) => controls.Children.OfType<WrapPanel>().SelectMany(p => p.Children.OfType<Button>())
@@ -184,18 +344,51 @@ public sealed partial class LayerEditor
         Click(add);
         var first = Layers.Single();
         sources.SelectedIndex = 1; Click(add);
+        var simple = layerRows.Children.OfType<Border>().Select(card => ((StackPanel)card.Child).Children.OfType<Slider>().Single()).ToArray();
+        simple[^1].Value = .68; simple[^2].Value = .42; simple[^3].Value = .8;
+        check(!advanced && controls.Visibility == Visibility.Collapsed && simple.Length == 5 && first.Opacity == .42f &&
+            Layers[1].Opacity == .8f && Order.BaseOpacity == .68f, "Layers opens directly on one independent fader per row");
+        Click(moreLayers);
         Click(Control("Move down"));
         check(Layers[1] == first && selected == 0, "move overlay behind another video");
         Click(Control("Remove"));
         check(Layers.Single() == first, "remove selected layer");
         sources.SelectedIndex = 2; Click(add);
-        await until(() => apply.IsEnabled && preview.Frames > 0);
+        await until(() => applyEdits.IsEnabled && layerView.Frames > 0);
         var sliders = controls.Children.OfType<DockPanel>().SelectMany(p => p.Children.OfType<Slider>()).ToArray();
-        sliders[0].Value = .8; sliders[1].Value = .6; sliders[2].Value = .2;
+        Slider Level(int position) => layerRows.Children.OfType<DockPanel>().Reverse().ElementAt(position + 1).Children.OfType<Slider>().Single();
+        Level(1).Value = .8;
+        sliders[0].Value = .6; sliders[1].Value = .2;
         controls.Children.OfType<WrapPanel>().SelectMany(p => p.Children.OfType<ComboBox>()).Single().SelectedItem = BlendMode.Screen;
         await until(() => !redraw && scene!.Position > .1);
-        check(Layers[1] is { Opacity: .8f, Size: .6f, X: .2f, Blend: BlendMode.Screen } && Layers[0].Opacity == .5f,
-            "private preview plays with independent layer controls");
-        snapshot(preview, scene!.Image!);
+        check(Layers[1] is { Opacity: .8f, Size: .6f, X: .2f, Blend: BlendMode.Screen } && Layers[0].Opacity == .42f &&
+            scene!.Frame.Order?.BaseOpacity == .68f, "visible faders independently mix the base and both overlay videos in preview");
+        Click(Control("Move up"));
+        check(Order.Fx == 1 && Order.Paint == 3 && selected == 2, "move a foreground clip above picture FX");
+        Click(drawTab);
+        await until(() => playing && canvas.Frames > 0);
+        Click(keepButton); ChooseTool(PaintTool.Stars); ChooseColor(6);
+        for (int i = 0; i <= 75; i++)
+            Paint(i == 0 ? PaintAction.Start : i == 75 ? PaintAction.End : PaintAction.Move, 100 + i * 7,
+                215 - (int)(75 * Math.Sin(i * .08)), 800, 450);
+        Click(layerTab);
+        Click(layerRows.Children.OfType<DockPanel>().First().Children.OfType<Button>().Single());
+        Click(Control("Move down"));
+        check(Order.Paint == 2 && Order.Fx == 1, "the drawing can sit between two clips");
+        Level(Order.Paint).Value = .9;
+        await until(() => scene?.Frame.Drawing != null && playing && !redraw && applyEdits.IsEnabled);
+        check(scene!.Frame.Order?.PaintOpacity == .9f && scene.Clip.Layers.Count == 2, "drawing opacity reaches the preview");
+        Click(moreLayers);
+        await Task.Delay(120);
+        snapshot(layerView, scene.Frame);
+        Click(sceneRows.Keys.Where(c => c != clip).Select(c => sceneRows[c].Button).First());
+        check(Layers.Count == 0 && Order == LayerLayout.Default(0), "layer edits stay local when switching scene");
+        Click(audioTab); SetLevel("Input gain", 2.5); SetLevel("Brightness", .35);
+        Click(layerTab); Click(moreLayers); Click(copyFx);
+        check(PreviewMix.Light == parent.Light && PreviewMix.Sensitivity == 2.5 && StackClip.ParticleAudio == null,
+            "copy picture FX across scenes without copying audio controls");
+        Click(sceneRows.First().Value.Button);
+        await until(() => playing && scene?.Frame.Drawing != null);
+        check(Order.Paint == 2 && Order.Fx == 1 && Layers.Count == 2, "returning restores private layers and drawing");
     }
 }

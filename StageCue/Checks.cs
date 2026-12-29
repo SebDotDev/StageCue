@@ -11,18 +11,36 @@ public static class Checks
         void Check(bool pass, string text) { if (!pass) throw new Exception("FAIL " + text); log.WriteLine("PASS " + text); }
         var show = Show.Load(Program.Demo);
         Check(show.Missing().Length == 0, "demo media");
+        using (var hand = new HandModel())
+            Check(hand.Detect(new byte[320 * 240 * 4], 320, 240) == null, "local CPU hand models load and ignore an empty frame");
         using var mixer = new Mixer();
         log.WriteLine("D3D11 hardware " + !mixer.Software);
         var scratch = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "stagecue-tests-" + Guid.NewGuid().ToString("N"));
+        void Cleanup()
+        {
+            // Deck disposal cancels asynchronous readers. Let them release their last media handles.
+            for (int i = 0; Directory.Exists(scratch); i++)
+            {
+                try { Directory.Delete(scratch, true); }
+                catch (IOException) when (i < 29) { Thread.Sleep(90); }
+            }
+        }
         Directory.CreateDirectory(scratch);
-        try { MoreChecks.Run(scratch, Check, log.WriteLine, mixer); } finally { Directory.Delete(scratch, true); }
+        try
+        {
+            PaintChecks.Gpu(mixer, Check, scratch);
+            MoreChecks.Run(scratch, Check, log.WriteLine, mixer);
+        }
+        finally { Cleanup(); }
         var gpu = mixer.Device;
         using var tex = gpu.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, 320, 180, 1, 1, BindFlags.RenderTarget));
         using var target = gpu.CreateRenderTargetView(tex);
         using var staging = gpu.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, 320, 180, 1, 1, BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Read));
         void Render(Texture? a, Texture? b, float wa, float wb, Show? settings, float light, float pulse)
         {
-            mixer.Draw(target, 320, 180, a, b, wa, wb, settings, new(pulse, pulse, pulse, pulse), light);
+            var mix = settings?.Defaults ?? SceneMix.Neutral;
+            var levels = new AudioLevels(pulse, pulse, pulse, pulse);
+            mixer.Draw(target, 320, 180, new(a, mix, levels), new(b, mix, levels), wa, wb, light);
             mixer.Context.CopyResource(staging, tex);
         }
         using (var red = new Texture(mixer, 16, 9))
@@ -44,6 +62,16 @@ public static class Checks
                     Math.Abs(Math.Pow(bl / 255d, 2.2) - progress) < .01,
                     $"GPU crossfade {progress:P0} • outgoing red {r}, incoming blue {bl}");
             }
+            var dim = SceneMix.Neutral with { Light = .25 };
+            var react = SceneMix.Neutral with { Reactive = true, Light = .5, Effects = new() { Glow = default } };
+            mixer.Draw(target, 320, 180, new(red, dim), new(blue, react, new(1, 0, 0, 0)), .5f, .5f);
+            mixer.Context.CopyResource(staging, tex);
+            var both = mixer.Context.Map(staging, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None);
+            int outgoing = Marshal.ReadByte(both.DataPointer, 2), incoming = Marshal.ReadByte(both.DataPointer);
+            mixer.Context.Unmap(staging, 0);
+            double weight = 255 * Math.Pow(.5, 1 / 2.2);
+            Check(Math.Abs(outgoing - .25 * weight) < 1 && Math.Abs(incoming - .5 * 1.85 * weight) < 1,
+                "GPU mixes outgoing brightness and incoming audio reaction independently");
         }
         double Read(Texture? a, Texture? b, float wa, float wb, float light, float pulse = 0)
         {
@@ -60,7 +88,7 @@ public static class Checks
         }
         Directory.CreateDirectory(scratch);
         try { LayerChecks(show, scratch, mixer, t => Read(t, null, 1, 0, 1), Check); }
-        finally { Directory.Delete(scratch, true); }
+        finally { Cleanup(); }
         foreach (var clip in show.Cues)
         {
             using var deck = new Deck(clip, show.PathOf(clip.File));
@@ -73,7 +101,7 @@ public static class Checks
                 int[] Pixels(AudioEffects effects, AudioLevels levels, bool enabled = true)
                 {
                     var settings = new Show { Glow = 0, Effects = effects, Reactive = enabled };
-                    mixer.Draw(target, 320, 180, deck.Image, null, 1, 0, settings, levels, 1);
+                    mixer.Draw(target, 320, 180, new(deck.Image, settings.Defaults, levels));
                     mixer.Context.CopyResource(staging, tex);
                     var map = mixer.Context.Map(staging, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None);
                     var result = new int[320 * 180];

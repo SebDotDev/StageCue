@@ -9,7 +9,8 @@ public partial class Desk
         string dir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(log))!, "stock-" + Guid.NewGuid().ToString("N"));
         var storage = new LibraryStore(Path.Combine(dir, "private"));
         var handler = new LibraryFixture();
-        stock = new StockApi(storage, handler);
+        var loops = Path.Combine(dir, "Loops");
+        stock = new StockApi(storage, handler, loops);
         var demo = StageCue.Show.Load(Program.Demo);
         var query = new LibraryQuery(0, "blue & gold", 0, 0, 0);
         Task<LibraryPage> Search(string term, int n = 1) => stock.Search(query with { Keyword = term }, n, CancellationToken.None);
@@ -141,6 +142,61 @@ public partial class Desk
                 Cue(clip); await until(() => transport.Live?.Clip == clip && transport.Live.Position > .1);
                 check(show.Missing().Length == 0 && clip.File.StartsWith("Media/"), credit.Provider + " relocated show plays offline without keys and retains attribution");
             }
+            Directory.CreateDirectory(loops);
+            var loop = new InstalledLoop(p.By, "Moonlight", 6, 960, 540, "forest trees");
+            StageCue.Show.Write(Path.Combine(loops, "index.json"), new[] { loop, loop, loop with { By = p.By with { Id = 9999 } } });
+            File.Copy(demo.PathOf(demo.Cues.First().File), Path.Combine(loops, p.Key + ".mp4"));
+            OpenLibrary(this, new());
+            await until(() => posterViews.Count == 1 && posterViews.Values.Single().Source != null);
+            check(Providers.SelectedIndex == 5 && results!.Items.Single().Installed, "installed loops show available files once with offline posters");
+            Term.Text = "TREES"; await RunSearch();
+            var installed = results!.Items.Single();
+            storage.Toggle(installed);
+            var favorite = storage.Favorites().Single();
+            check(favorite.Installed && favorite.Key != p.Key && favorite.By == p.By, "installed tag search and favorites preserve credits separately from online versions");
+            await Acquire(favorite);
+            await until(() => silent?.Ready == true && silent.Position > .15);
+            var targetSong = show.Songs.First();
+            await Acquire(favorite, targetSong, 0);
+            var imported = targetSong.Clips[0];
+            check(imported.Name == loop.Title && imported.Credit == p.By && imported.Loop && show.Missing().Length == 0,
+                "installed loops preview and copy into songs with networking disabled");
+            HideLibrary(this, new());
+            const string name = "Nuit étoilée";
+            var group = Enumerable.Range(1, 6).Select(n => loop with
+            {
+                By = new Credit("StageCue", 9000 + n, "StageCue originals", "", ""),
+                Song = name, Title = "Sky " + n, Tags = "stars"
+            }).ToArray();
+            StageCue.Show.Write(Path.Combine(loops, "originals.json"), group);
+            foreach (var x in group) File.Copy(demo.PathOf(demo.Cues.First().File), stock.LoopFile(x.By));
+            OpenLibrary(this, new());
+            Providers.SelectedIndex = 6;
+            await until(() => posterViews.Count == 5 && posterViews.Values.All(x => x.Source != null));
+            check(LibrarySong == name && UseSong.IsVisible && PageNext.IsEnabled && results!.Items.All(x => x.Offline && !x.Demo),
+                "the song collection lists its own installed loops in order with offline posters");
+            var source = group[0].By with { SourcePage = "https://esawebb.org/images/test/", Creator = "Observatory team" };
+            var credits = new DockPanel();
+            Credits(credits, source);
+            check(credits.Children.Count == 2 && ((Button)credits.Children[0]).ToolTip.ToString()!.Contains(source.Creator),
+                "adapted Webb loops display the image credit and licence links");
+            Term.Text = "Nuit etoilee"; await RunSearch(2);
+            check(results!.Items.Single().Title == "Sky 6", "unaccented title search reaches the final song page");
+            var current = transport.Live;
+            UseSong.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(!library && selected?.Name == name && selected.Clips.Select(x => x.Name).SequenceEqual(group.Select(x => x.Title))
+                && show.Missing().Length == 0 && transport.Live == current, "add the whole song from a filtered page without taking a cue");
+            int songCount = show.Songs.Count;
+            OpenLibrary(this, new());
+            check(LibrarySong == name && UseSong.Content as string == "Show in setlist", "selected song reopens its named collection");
+            UseSong.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(!library && show.Songs.Count == songCount && selected?.Name == name, "reusing a collection preserves existing scene edits");
+            var concert = group[0] with { By = group[0].By with { Id = 86001 }, Song = "Concert" };
+            StageCue.Show.Write(Path.Combine(loops, "concert.json"), new[] { concert });
+            File.Copy(demo.PathOf(demo.Cues.First().File), stock.LoopFile(concert.By));
+            check(stock.InstalledLoops().First().By == concert.By && stock.InstalledLoops(name).Count == group.Length
+                && stock.InstalledLoops(concert.Song).Single().By == concert.By,
+                "bundled concert clips and user-installed song collections coexist");
         }
         finally
         {

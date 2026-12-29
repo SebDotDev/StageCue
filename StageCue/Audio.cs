@@ -4,6 +4,20 @@ using NAudio.Dsp;
 namespace StageCue;
 
 public enum AudioBand { Full, Bass, Mids, Highs }
+// Explicit scene opt-in. Particle travel has its own release, independent of the picture effects.
+public sealed record ParticleReaction(bool Enabled = false, AudioBand Band = AudioBand.Bass, float Push = 1, int ReturnMs = 240)
+{
+    public bool Valid() => Enum.IsDefined(Band) && Push is >= 0 and <= 2 && ReturnMs is >= 50 and <= 1000;
+    public float Follow(float current, AudioLevels input, SceneMix mix, double dt)
+    {
+        if (!Enabled || !mix.Reactive || mix.Sensitivity <= 0 || Push == 0) return 0;
+        float raw = new Modulation(Band, 1).Evaluate(input);
+        double target = Math.Clamp(raw * mix.Sensitivity, 0, 1);
+        double rate = target > current ? 48 : 1000d / ReturnMs;
+        float level = (float)(target + (current - target) * Math.Exp(-rate * dt));
+        return level < .0001f ? 0 : level;
+    }
+}
 public readonly record struct Modulation(AudioBand Band, float Amount)
 {
     public float Evaluate(AudioLevels levels) => Amount * (Band switch
@@ -11,15 +25,15 @@ public readonly record struct Modulation(AudioBand Band, float Amount)
         AudioBand.Bass => levels.Bass, AudioBand.Mids => levels.Mids, AudioBand.Highs => levels.Highs, _ => levels.Full
     });
 }
-public sealed record AudioEffects
+public readonly record struct AudioEffects()
 {
-    public Modulation Glow { get; set; } = new(AudioBand.Full, 1);
-    public Modulation Brightness { get; set; } = new(AudioBand.Full, 1);
-    public Modulation Zoom { get; set; } = new(AudioBand.Bass, 0);
-    public Modulation Hue { get; set; } = new(AudioBand.Mids, 0);
-    public Modulation Split { get; set; } = new(AudioBand.Highs, 0);
-    public Modulation Ripple { get; set; } = new(AudioBand.Bass, 0);
-    public int ReleaseMs { get; set; } = 167;
+    public Modulation Glow { get; init; } = new(AudioBand.Full, 1);
+    public Modulation Brightness { get; init; } = new(AudioBand.Full, 1);
+    public Modulation Zoom { get; init; } = new(AudioBand.Bass, 0);
+    public Modulation Hue { get; init; } = new(AudioBand.Mids, 0);
+    public Modulation Split { get; init; } = new(AudioBand.Highs, 0);
+    public Modulation Ripple { get; init; } = new(AudioBand.Bass, 0);
+    public int ReleaseMs { get; init; } = 167;
     public bool Valid() => ReleaseMs is >= 50 and <= 1000 &&
         new[] { Glow, Brightness, Zoom, Hue, Split, Ripple }.All(m => Enum.IsDefined(m.Band) && m.Amount is >= 0 and <= 1);
 }
@@ -72,16 +86,25 @@ public sealed class Spectrum
 }
 public sealed class Tap(ISampleProvider source, Spectrum meter, Func<float> volume) : ISampleProvider
 {
+    float? previous;
     public WaveFormat WaveFormat => source.WaveFormat;
     public int Read(float[] data, int offset, int count)
     {
         int n = source.Read(data, offset, count), channels = WaveFormat.Channels;
-        float gain = volume();
+        if (n == 0) return 0;
+        // Ramp gain changes across the buffer, equally on all channels. Meter before gain.
+        float target = volume(), gain = previous ?? target;
+        float step = (target - gain) / n;
         for (int i = 0; i < n; i++)
         {
-            if (i % channels == 0) meter.Push(data[offset + i], WaveFormat.SampleRate);
+            if (i % channels == 0)
+            {
+                meter.Push(data[offset + i], WaveFormat.SampleRate);
+                gain = target - step * Math.Max(0, n - i - channels);
+            }
             data[offset + i] *= gain;
         }
+        previous = target;
         return n;
     }
 }
@@ -114,13 +137,12 @@ public sealed class AudioEngine : IDisposable
         }
         return list.ToArray();
     }
-    public void Toggle(string? path, string endpoint)
+    public void PauseOrResume()
     {
-        if (State == PlaybackState.Playing) { player?.Pause(); return; }
-        if (State == PlaybackState.Paused) { player?.Play(); return; }
-        Start(path, endpoint);
+        if (State == PlaybackState.Playing) player?.Pause();
+        else if (State == PlaybackState.Paused) player?.Play();
     }
-    public void Start(string? path, string endpoint)
+    public void Start(string? path, string endpoint, float initialGain)
     {
         if (path == null || !File.Exists(path)) throw new IOException("Select a song with an available backing track.");
         // Open and initialize the requested audio before replacing a playing track.
@@ -139,6 +161,7 @@ public sealed class AudioEngine : IDisposable
         }
         catch { output?.Dispose(); source?.Dispose(); device?.Dispose(); throw; }
         Stop();
+        Gain = initialGain;
         reader = source; speakers = device; player = output; PlayingFile = path; trackMeter = meter;
         try { player.Play(); }
         catch { Stop(); throw; }

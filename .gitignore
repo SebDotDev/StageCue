@@ -61,6 +61,7 @@ show.json
 *.aiff
 !/Demo/Media/*.mp4
 !/Demo/Media/*.wav
+!/Loops/StageCue-860[0-2][0-9].mp4
 *.partial.mp4
 stagecue-tests-*/
 panel-*/

@@ -70,6 +70,18 @@ internal sealed class Thumbnails : IDisposable
     }
     internal static BitmapSource Decode(string path)
     {
+        if (Layer.IsImage(path))
+        {
+            using var stream = File.OpenRead(path);
+            var photo = new BitmapImage();
+            photo.BeginInit();
+            photo.StreamSource = stream;
+            photo.CacheOption = BitmapCacheOption.OnLoad;
+            photo.DecodePixelWidth = 320;
+            photo.EndInit();
+            photo.Freeze();
+            return photo;
+        }
         const SourceReaderIndex video = SourceReaderIndex.FirstVideoStream;
         using var attrs = MFCreateAttributes(1);
         attrs.Set(SourceReaderAttributeKeys.EnableVideoProcessing, true).CheckError();

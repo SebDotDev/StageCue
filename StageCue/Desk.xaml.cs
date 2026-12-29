@@ -18,23 +18,23 @@ public partial class Desk : Window
     Mapper? mapper;
     Show show = null!;
     Transport transport = null!;
-    Song? selected;
+    Song? selected, backingSong;
     bool dirty, editing, busy, initializing = true, closed, resetPending, displayChanged, started;
     Clip? lastLive, lastStandby;
     double lastLabels = -1, lastCheck = -1, lastTick;
     AudioLevels pulse;
-    double Now => clock.Elapsed.TotalSeconds;
+    internal double Now => clock.Elapsed.TotalSeconds;
     Brush BrushOf(string key) => (Brush)FindResource(key);
     bool Demo => StringComparer.OrdinalIgnoreCase.Equals(show.Manifest, Program.Demo);
-    public Desk(bool smoke = false, string? manifest = null)
+    public Desk(bool smoke = false, string? manifest = null, bool rehearse = false)
     {
         this.smoke = smoke;
         local = smoke ? new() : Settings.Read();
         mixer = new Mixer();
         var layout = Layout.Read(); desk = layout.Find(local.Operator) ?? layout.Screens.First();
-        InitializeComponent(); InitLibrary();
+        InitializeComponent(); InitLibrary(); InitPad();
         thumbnails = new(Dispatcher, PreviewReady);
-        Deactivated += (_, _) => { CancelResult(); CancelPointer(); };
+        Deactivated += (_, _) => { CancelResult(); CancelPointer(); LiftPad(); padDraft?.Trail.Clear(); };
         if (smoke)
         {
             ShowActivated = false; ShowInTaskbar = false;
@@ -48,7 +48,7 @@ public partial class Desk : Window
             started = true;
             pin.Move(desk.Work);
             Gain.Value = Math.Clamp(local.Volume, 0, 1); audio.Gain = (float)Gain.Value;
-            try { Load(StageCue.Show.Load(manifest ?? Program.Demo), manifest == null); }
+            try { Load(StageCue.Show.Load(manifest ?? Program.Demo), manifest == null || rehearse); }
             catch (Exception e) when (!smoke)
             {
                 Load(new Show { Manifest = Program.Demo, Name = "Empty show" });
@@ -60,7 +60,7 @@ public partial class Desk : Window
         Closing += ClosingDesk;
         Closed += (_, _) =>
         {
-            closed = true; timer.Stop(); StopProjection(); ShutdownLibrary(); SilentSurface.Release(); stock?.Dispose();
+            closed = true; timer.Stop(); ClosePad(); StopProjection(); ShutdownLibrary(); SilentSurface.Release(); stock?.Dispose();
             thumbnails.Dispose(); inputs.Dispose(); audio.Dispose(); transport?.Dispose();
             ProgramView.Release(); NextView.Release(); mixer.Dispose();
             if (!smoke) try { local.Save(); } catch { }
@@ -71,6 +71,7 @@ public partial class Desk : Window
         if (smoke) return;
         if (mediaCancel != null) { StopMedia(); e.Cancel = true; Status("Cancelling transfer • close when complete"); return; }
         if (busy || editing) { e.Cancel = true; return; }
+        LiftPad();
         editing = true;
         try
         {
@@ -90,6 +91,7 @@ public partial class Desk : Window
     void Dialog(Action action)
     {
         if (editing || busy) return;
+        ClosePad();
         editing = true;
         try { action(); }
         catch (Exception ex) { Warn(ex.Message); }
@@ -185,8 +187,23 @@ public partial class Desk : Window
     });
     void Keys(object s, KeyEventArgs e)
     {
+        // Space, Enter and Escape belong to the menu while the operator is navigating it.
+        if (TopMenu.IsKeyboardFocusWithin || FileMenu.IsSubmenuOpen || SetupMenu.IsSubmenuOpen)
+        {
+            if (e.Key != Key.S || Keyboard.Modifiers != ModifierKeys.Control) return;
+            FileMenu.IsSubmenuOpen = SetupMenu.IsSubmenuOpen = false;
+            Focus();
+        }
         if (e.Key == Key.Escape && heldResult != null) { e.Handled = true; CancelResult(); return; }
         if (e.Key == Key.Escape && pressed != null) { e.Handled = true; CancelPointer(); return; }
+        if (padClip != null && Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.Z or Key.Y)
+        {
+            e.Handled = true;
+            if (e.Key == Key.Z) UndoPad(this, e); else RedoPad(this, e);
+            return;
+        }
+        if (e.Key == Key.Escape && padClip != null && projector == null && !PadMode.IsDropDownOpen && !PadBrush.IsDropDownOpen)
+        { e.Handled = true; ClosePad(); return; }
         if (e.Key == Key.Escape) { e.Handled = true; if (projector != null) StopProjection(); return; }
         if (library)
         {
@@ -217,7 +234,7 @@ public partial class Desk : Window
                 case Command.StartBacking:
                     var song = show.BackingSong(m.Target);
                     if (song?.Track == null) { Status("No backing assigned to this song"); break; }
-                    audio.Start(show.PathOf(song.Track), local.Playback);
+                    StartBacking(song);
                     Status("Backing started • " + song.Name);
                     break;
                 case Command.Stop: audio.Stop(); break;
@@ -229,6 +246,7 @@ public partial class Desk : Window
     void Cue(Clip? c)
     {
         if (busy) return;
+        if (c != null) ClosePad();
         transport.Request(c, Now);
     }
     void Advance(object s, RoutedEventArgs e) => Cue(show.Next(transport.Live?.Clip));
@@ -240,13 +258,24 @@ public partial class Desk : Window
         show.Dip = dip; Dirty(); Numbers();
     }
     void React(object s, RoutedEventArgs e) { show.Reactive = Reactive.IsChecked == true; Dirty(); }
-    void ToggleSound() => audio.Toggle(selected?.Track == null ? null : show.PathOf(selected.Track), local.Playback);
+    float OutputGain(Song? song) => (float)(Gain.Value * (transport.Live == null
+        ? show.SongDefaults(song).BackingLevel : transport.BackingLevel));
+    void StartBacking(Song? song)
+    {
+        audio.Start(song?.Track == null ? null : show.PathOf(song.Track), local.Playback, OutputGain(song));
+        backingSong = song;
+    }
+    void ToggleSound()
+    {
+        if (audio.State == PlaybackState.Stopped) StartBacking(selected);
+        else audio.PauseOrResume();
+    }
     void PlayAudio(object s, RoutedEventArgs e) => Try(ToggleSound);
     void StopAudio(object s, RoutedEventArgs e) => audio.Stop();
     void Adjust(object s, RoutedPropertyChangedEventArgs<double> e)
     {
         if (initializing) return;
-        if (s == Gain) { audio.Gain = (float)(local.Volume = Gain.Value); }
+        if (s == Gain) { local.Volume = Gain.Value; audio.Gain = OutputGain(backingSong); }
         else
         {
             show.Seconds = Duration.Value; show.Glow = Glow.Value; show.Light = Light.Value;
@@ -258,11 +287,17 @@ public partial class Desk : Window
     {
         SecondsText.Text = $"{show.Seconds:0.0} s"; GlowPct.Text = $"{show.Glow * 100:0}%";
         LightPct.Text = $"{show.Light * 100:0}%"; LinesPct.Text = $"{show.Lines * 100:0}%";
-        SensePct.Text = $"{show.Sensitivity:0.0}×"; VolPct.Text = $"{Gain.Value * 100:0}%";
+        SensePct.Text = $"{show.Sensitivity:0.0}×";
+        VolumeLabel();
         Crossfade.Background = BrushOf(show.Dip ? "Line" : "Mint");
         Crossfade.Foreground = BrushOf(show.Dip ? "Muted" : "Ink");
         ThroughBlack.Background = BrushOf(show.Dip ? "Mint" : "Line");
         ThroughBlack.Foreground = BrushOf(show.Dip ? "Ink" : "Muted");
+    }
+    void VolumeLabel()
+    {
+        double master = Gain.Value;
+        VolPct.Text = audio.Gain < master - .005 ? $"{master:P0}   ·   Out {audio.Gain:P0}" : $"{master:P0}";
     }
     void Tick(object? s, EventArgs e)
     {
@@ -272,18 +307,21 @@ public partial class Desk : Window
             if (!smoke && now - lastCheck > .5) { lastCheck = now; VerifyDisplays(false); }
             if (audio.Error is string err) { audio.Error = null; Status("Audio • " + err); if (audio.Capturing) audio.Disconnect(); }
             double dt = now - lastTick; lastTick = now;
-            pulse = pulse.Follow(audio.Levels(local.AnalyzeMixer), show.Sensitivity, show.Effects.ReleaseMs, dt);
-            transport.Step(now); AutoScroll(now);
+            var input = audio.Levels(local.AnalyzeMixer);
+            transport.Step(now, input, dt); AutoScroll(now);
+            pulse = transport.Live?.Pulse ?? pulse.Follow(input, show.Sensitivity, show.Effects.ReleaseMs, dt);
+            audio.Gain = OutputGain(backingSong);
             if (projector != null)
             {
                 if (!projector.Lock.InPlace || !pin.InPlace) StopProjection();
-                else transport.Draw(projector.Screen, pulse);
+                else transport.Draw(projector.Screen);
             }
             if (library) LibraryTick(now);
             else
             {
-                transport.Draw(ProgramView, pulse);
-                NextView.Render(mixer, transport.Standby?.Image, null, 1, 0, null, default, 1);
+                transport.Draw(ProgramView);
+                if (padClip != null) RenderPad(now);
+                else NextView.Render(mixer, transport.NextFrame);
             }
             if (lastLive != transport.Live?.Clip || lastStandby != transport.Standby?.Clip)
             {
@@ -304,12 +342,21 @@ public partial class Desk : Window
         LiveLabel.Text = transport.Black ? "●  BLACK" : "●  LIVE";
         LiveLabel.Foreground = BrushOf(transport.Black ? "Red" : "Mint");
         LiveName.Text = live?.Clip.Name ?? "No cue on air"; NextName.Text = next?.Clip.Name ?? "End of set";
+        void Scope(TextBlock label, Scene? scene)
+        {
+            label.Text = scene == null ? "" : scene.Clip.Mix != null ? "SCENE FX" :
+                scene.Song?.Mix != null ? "SONG FX" : "SHOW FX";
+            label.ToolTip = scene == null ? null : $"Input {scene.Mix.Sensitivity:0.0}×   •   Backing {scene.Mix.BackingLevel:P0}   •   Reaction {(scene.Mix.Reactive ? "on" : "off")}";
+        }
+        Scope(LiveFx, live); Scope(NextFx, next); VolumeLabel();
         LiveTime.Text = live == null ? "" : $"{live.Position:0.0}s    {(live.Clip.Loop ? "↻  LOOP" : "ONCE")}";
-        LiveSong.Text = show.Owner(live?.Clip)?.Name ?? "Click a clip or press Next";
-        NextSong.Text = show.Owner(next?.Clip)?.Name ?? "";
+        LiveSong.Text = live?.Song?.Name ?? "Click a clip or press Next";
+        NextSong.Text = next?.Song?.Name ?? "";
         ReadyText.Text = next == null ? "" : next.Error != null ? "UNAVAILABLE" : transport.Mixing ? $"MIX   {transport.Blend:P0}" : next.Ready ? "●   READY" : "LOADING";
         ReadyText.ToolTip = next?.Error; ReadyText.Foreground = BrushOf(next?.Error != null ? "Red" : "Gold");
         Go.IsEnabled = !busy && !transport.Mixing && show.Next(live?.Clip) != null;
+        LiveDraw.IsEnabled = QuickDraw.IsEnabled = live is { Ready: true } && !transport.Mixing && !transport.Waiting;
+        PadBlack.Content = transport.Black ? "Restore" : "Blackout";
         Dark.Content = transport.Black ? "Restore visuals" : "Blackout";
         Dark.Background = transport.Black ? BrushOf("Red") : new SolidColorBrush(Color.FromRgb(60, 41, 52));
         Dark.Foreground = BrushOf(transport.Black ? "Ink" : "Red");

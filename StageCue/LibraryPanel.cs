@@ -12,23 +12,41 @@ public partial class Desk
     readonly Dictionary<string, Image> posterViews = [];
     readonly Dictionary<string, Border> resultViews = [];
     HashSet<string> favorites = [];
+    string[] catalogSongs = [];
+    string? LibrarySong => Providers.SelectedIndex >= 6 ? catalogSongs.ElementAtOrDefault(Providers.SelectedIndex - 6) : null;
     void InitLibrary()
     {
         if (!smoke) stock = new(new LibraryStore(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StageCue", "Library")));
-        Providers.ItemsSource = new[] { "Both services", "Pixabay", "Pexels", "Offline demo", "★  Favorites" };
         OrientationFilter.ItemsSource = new[] { "All shapes", "Landscape", "Portrait", "Square" };
         QualityFilter.ItemsSource = new[] { "Any size", "720p or more", "1080p" };
         DurationFilter.ItemsSource = new[] { "Any length", "Up to 10 s", "11 – 30 s", "Over 30 s" };
         DurationFilter.SelectedIndex = QualityFilter.SelectedIndex = OrientationFilter.SelectedIndex = 0;
-        Providers.SelectedIndex = 0;
     }
     void Note(string value) { LibraryNote.Text = value; LibraryNote.ToolTip = value; }
     void OpenLibrary(object s, RoutedEventArgs e)
     {
         if (library || busy || editing) return;
+        ClosePad();
         CancelPointer();
         var store = stock.Store;
-        Providers.SelectedIndex = store.Has(StockApi.Bay) || store.Has(StockApi.Pex) ? 0 : 3;
+        var sources = new List<string> { "Both services", "Pixabay", "Pexels", "Offline demo", "★  Favorites" };
+        catalogSongs = [];
+        if (stock.HasLoops)
+        {
+            sources.Add("Installed loops");
+            try
+            {
+                catalogSongs = stock.InstalledLoops().Select(x => x.Song).OfType<string>()
+                    .Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToArray();
+                sources.AddRange(catalogSongs.Select(x => "♫  " + x));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            { Status("Could not read installed loops • " + ex.Message); }
+        }
+        Providers.ItemsSource = sources;
+        int collection = Array.FindIndex(catalogSongs, x => x == selected?.Name);
+        Providers.SelectedIndex = collection >= 0 ? 6 + collection :
+            store.Has(StockApi.Bay) || store.Has(StockApi.Pex) ? 0 : stock.HasLoops ? 5 : 3;
         Term.Clear();
         library = true;
         DeckDisplays.Visibility = TransportTools.Visibility = DeskTools.Visibility = OpenStock.Visibility = Visibility.Collapsed;
@@ -39,7 +57,7 @@ public partial class Desk
         PrivateTitle.Text = "Choose a clip"; PrivateSize.Text = "Only you see this preview";
         Transfer.Text = "Idle"; PrivateLinks.Children.Clear();
         RefreshActions(); ResetResults();
-        if (Providers.SelectedIndex == 3) _ = RunSearch();
+        if (Providers.SelectedIndex >= 3) _ = RunSearch();
     }
     void HideLibrary(object s, RoutedEventArgs e)
     {
@@ -62,6 +80,9 @@ public partial class Desk
         StockCards.Children.Clear(); resultViews.Clear(); posterViews.Clear();
         PageBack.IsEnabled = PageNext.IsEnabled = false; FindVideos.Content = "Search"; PageText.Text = "";
         StockEmpty.Text = "Enter a keyword and press Search";
+        WebSearch.Visibility = LibrarySong == null ? Visibility.Visible : Visibility.Collapsed;
+        UseSong.Visibility = LibrarySong == null ? Visibility.Collapsed : Visibility.Visible;
+        RefreshActions();
         Note("Pixabay and Pexels use separate API keys. Try Offline demo without an account.");
         if (Providers.SelectedIndex is 0 or 2 && !stock.Store.Has(StockApi.Pex))
             Note("Pexels has paused new keys. Use an existing key or web search, then drop files from Explorer.");
@@ -88,7 +109,7 @@ public partial class Desk
         if (searching) { searchCancel?.Cancel(); return; }
         _ = RunSearch();
     }
-    LibraryQuery Query() => new(Providers.SelectedIndex, Term.Text.Trim(), OrientationFilter.SelectedIndex, QualityFilter.SelectedIndex, DurationFilter.SelectedIndex);
+    LibraryQuery Query() => new(Providers.SelectedIndex, Term.Text.Trim(), OrientationFilter.SelectedIndex, QualityFilter.SelectedIndex, DurationFilter.SelectedIndex) { Song = LibrarySong };
     async Task RunSearch(int target = 1, bool fromBack = false)
     {
         searchCancel?.Cancel(); posterCancel?.Cancel();
@@ -143,6 +164,7 @@ public partial class Desk
         PageNext.IsEnabled = (part + 1) * 5 < results.Items.Count || results.More;
         PageBack.IsEnabled = page > 1 || part > 0;
         StockEmpty.Text = items.Count > 0 ? "" : lastQuery?.Source == 4 ? "No matching favorites • use the star on a result" :
+            lastQuery?.Source >= 5 ? "No matching loops • try another keyword or check the filters" :
             lastQuery?.Source < 3 && lastQuery.Keyword == "" ? "Enter a keyword to search" :
             results.More ? "No matches on this page • try Next or broaden the filters" : "No matching videos • check the filters or API keys";
         Note(results.Status);

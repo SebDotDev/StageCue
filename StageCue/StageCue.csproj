@@ -17,8 +17,13 @@
   </PropertyGroup>
   <ItemGroup>
     <Content Include="../Demo/**/*" Link="Demo/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../Loops/concert.json;../Loops/StageCue-860*.mp4;../Loops/Gold - Or solaire.txt" Link="Loops/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../Licenses/**/*" Link="Licenses/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../docs/quick-start.txt" Link="quick-start.txt" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     <EmbeddedResource Include="Mix.hlsl" />
     <EmbeddedResource Include="Legacy.json" />
+    <EmbeddedResource Include="Models/*.onnx" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.24.4" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.9.0"/>
     <PackageReference Include="Vortice.MediaFoundation" Version="3.9.0"/>
     <PackageReference Include="NAudio" Version="2.2.1"/>

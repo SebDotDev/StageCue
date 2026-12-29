@@ -4,8 +4,9 @@ public partial class Desk
 {
     // Send WPF routed events entirely inside the test window. Supply view-relative
     // positions without touching the physical pointer, foreground, or mouse capture.
-    sealed class TestPointer(Point position, RoutedEvent ev) : MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
+    sealed class TestPointer(Point position, RoutedEvent ev, int clicks = 1) : MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
     {
+        public int Clicks => clicks;
         public readonly Point Pos = position;
         public void Send(UIElement element) { RoutedEvent = ev; element.RaiseEvent(this); }
     }
@@ -37,9 +38,9 @@ public partial class Desk
             await until(() => tiles.Count == 8 && tiles.Values.All(t => t.Still.Source != null));
             await Task.Delay(160);
             Point Pt(int i, double x = .5) => new((i % Columns + x) * SlotWidth, (i / Columns + .4) * SlotHeight - ClipScroll.VerticalOffset);
-            void Down(int i)
+            void Down(int i, int clicks = 1)
             {
-                new TestPointer(Pt(i), Mouse.MouseDownEvent).Send(tiles[i].Still);
+                new TestPointer(Pt(i), Mouse.MouseDownEvent, clicks).Send(tiles[i].Still);
                 if (pressed != song.Clips[i]) throw new Exception("Pointer press did not reach tile " + i);
             }
             void Move(Point p) => ClipZone.RaiseEvent(new TestMove(p) { RoutedEvent = Mouse.PreviewMouseMoveEvent });
@@ -85,7 +86,8 @@ public partial class Desk
             check(Clean() && transport.Standby != next && transport.Standby!.Current, "adding to Next reloads the complete scene");
             Drag(1, Pt(0));
             check(Clean() && !live.Current && live.Clip.Layers.Single().File == order[1].File, "drop on Live waits for a retake");
-            SaveNow();
+            SaveItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            check(!dirty, "File menu Save writes the working copy");
             check(StageCue.Show.Load(show.Manifest).Cues.ElementAt(2).Layers.SequenceEqual(order[2].Layers), "overlay drop persists in original order");
             foreach (var item in order) item.Layers = [];
             Changed();
@@ -109,16 +111,41 @@ public partial class Desk
             check(song.Clips.Select(c => c.Id).SequenceEqual(saved.Songs[0].Clips.Select(c => c.Id)) && saved.Bindings.SequenceEqual(show.Bindings) &&
                 saved.Resolve(Inputs.Route(saved, "Key Z", false)!, null)?.Id == order[4].Id && saved.Resolve(Inputs.Route(saved, "Ch 1  Note 51", false)!, null)?.Id == order[2].Id, "drag order and stable keyboard + MIDI targets survive save/reopen");
             Duration.Value = .45;
-            Advance(this, new());
+            tiles[1].Draw.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PadBrush.SelectedItem = PaintTool.Neon;
+            PadInput(PaintAction.Start, 200, 150, 800, 450);
+            PadInput(PaintAction.End, 600, 300, 800, 450);
+            check(live.Draft == null && transport.Live == live && order[4].Drawing?.Count == 1, "private Neon Keep waits for Take live");
+            PadTake.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await until(() => transport.Live?.Clip == order[4] && transport.Standby?.Ready == true);
+            check(transport.Live!.Frame.Drawing != null && padClip == null, "Take live carries the kept drawing and dismisses the pad");
+            order[4].Drawing = null;
+            await until(() => transport.Live.Frame.Drawing == null);
             check(transport.Standby?.Clip == song.Clips[2], "global Next follows reordered cards");
+            QuickDraw.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PadBrush.SelectedItem = PaintTool.Ink;
+            PadInput(PaintAction.Start, 200, 200, 800, 450);
+            PadInput(PaintAction.End, 400, 250, 800, 450);
+            var outgoing = transport.Live!;
+            var trail = padDraft!.Trail;
+            await until(() => outgoing.Frame.Drawing != null && trail.Samples.Count > 0);
             Click(6);
+            new TestPointer(Pt(6), Mouse.MouseDownEvent, 2).Send(tiles[6].Still);
+            check(pressed == null && padClip == null && outgoing.Draft == null && trail.Samples.Count == 0 &&
+                !DrawPad.IsVisible && NextView.IsVisible && Go.IsVisible, "double-click takes a scene once and immediately clears live Draw");
+            Up(Pt(6));
             await until(() => transport.Mixing && transport.B > 0);
+            check(outgoing.Frame.Drawing == null && transport.NextFrame.Drawing == null, "neither side of the mix carries the temporary trail");
             check(transport.A > 0 && transport.Standby?.Clip == song.Clips[6] && transport.Blend < 1, "thumbnail click runs configured crossfade to a nonadjacent clip");
             await until(() => transport.Live?.Clip == song.Clips[6] && transport.Standby?.Ready == true);
             ThroughBlack.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Blackout(this, new());
             await until(() => transport.Master == 0);
-            Click(3);
+            tiles[3].Draw.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Down(3); CancelPointer(); Up(Pt(3));
+            check(padClip == song.Clips[3] && privateInk != null, "cancelled first press leaves private Draw alone");
+            Down(3, 2); Up(Pt(3));
+            check(padClip == null && privateInk == null && !PadOptions.IsVisible && NextView.IsVisible,
+                "the second click can still cue and dismiss private Draw after a cancelled first press");
             await until(() => transport.Mixing && transport.Blend > .52);
             check(transport.A == 0 && transport.Master == 0 && transport.Standby?.Clip == song.Clips[3], "thumbnail dip through black respects blackout");
             await until(() => transport.Live?.Clip == song.Clips[3] && transport.Standby?.Ready == true);

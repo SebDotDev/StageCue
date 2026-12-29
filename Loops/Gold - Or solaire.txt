@@ -1,0 +1,97 @@
+GOLD   /   PLUS PRÈS DES ÉTOILES
+OR SOLAIRE   •   Concert visuals
+24 silent loops   /   16 seconds each   /   1280 × 720   /   24 fps
+
+SHOW NOTES
+The song evokes refugees leaving Vietnam and Cambodia by sea.
+The astronaut is a stage interpretation of the distance from home.
+A reflection in a gold visor recalls the world left behind. As the band
+builds, the frame opens onto fields of stars. Earth returns at the end.
+
+Background reading from Nostalgie
+https://www.nostalgie.fr/artistes/gold/actus/zoom-sur-les-5-plus-grands-succes-de-la-carriere-du-groupe-gold-70242275
+Concert reference
+https://www.youtube.com/watch?v=MfkhnDerBMs
+
+CUEING
+Space advances one clip. Top-row numbers 1–8 jump to the sections below.
+B fades to black or brings the picture back. Each clip repeats until cued.
+The suggested order is flexible. Follow your band’s phrasing.
+No recording is bundled. For rehearsals, attach your copy using + Track.
+
+KEY 1   /   INTRO
+Start in near silence. The figure is alone above the Earth. Cut in close to see home reflected in the visor.
+   01  En apesanteur
+   02  Reflet du monde
+
+KEY 2   /   FIRST VERSE
+Follow the city lights to the tether and the hand. Wait for a lift in the vocal before opening out to the Milky Way.
+   03  Loin des villes
+   04  Le fil
+   05  La main
+   06  Voie lactée
+
+KEY 3   /   FIRST CHORUS
+Bring up the gold halo on the downbeat. Alternate distant clouds with the visor. Leave room for a long note on the eclipse.
+   07  Le passage
+   08  Les falaises
+   09  Visière d’or
+   10  Galaxie fantôme
+   11  L’éclipse
+
+KEY 4   /   SECOND VERSE
+Pull back into cold shadow. Go from the open sky into the cabin. Let a second figure appear before the next lift.
+   12  Le croissant
+   13  Le silence
+   14  Le givre
+   15  Les voyageurs
+
+KEY 5   /   BRIDGE OR SOLO
+Let the clouds fill the stage, then show solid ground. Hold the last detail if the band extends the solo.
+   16  Berceau d’étoiles
+   17  Sol lunaire
+   18  Feuille d’or
+
+KEY 6   /   FINAL CHORUS
+Go wide in gold. Cue the pillars on a strong accent, then Saturn and the light beyond the dust.
+   19  Plein ciel
+   20  Les piliers
+   21  Les anneaux
+   22  Poussière d’or
+
+KEY 7   /   CODA
+Settle the picture as the vocal resolves. Let the landscape hold for the last phrase.
+   23  L’autre rive
+
+KEY 8   /   LAST CHORD
+Return to Earth. Keep this loop running through the applause, then fade to black.
+   24  Le retour
+
+IMAGE CREDITS FOR THE CONCERT PROGRAMME
+Please keep these credits with the visuals and include them in the programme.
+The following four Webb observations were cropped, colour-graded, and
+adapted into animations with simulated depth, lighting and camera motion.
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+https://esawebb.org/copyright/
+
+Loop 08   Cosmic Cliffs, Carina
+NASA, ESA, CSA, and STScI
+https://esawebb.org/images/weic2205a/
+
+Loop 10   Phantom Galaxy, M74
+ESA/Webb, NASA & CSA, A. Adamo (Stockholm University) and the FEAST JWST team
+https://esawebb.org/images/potm2410a/
+
+Loop 16   Rho Ophiuchi
+NASA, ESA, CSA, STScI, K. Pontoppidan (STScI), A. Pagan (STScI)
+https://esawebb.org/images/weic2316a/
+
+Loop 20   Pillars of Creation
+NASA, ESA, CSA, STScI; J. DePasquale, A. Koekemoer, A. Pagan (STScI).
+https://esawebb.org/images/weic2218d/
+
+The other scenes feature fictional astronauts. The original art was made
+in ComfyUI with Z-Image Turbo and reworked with OpenAI image generation.
+StageCue adds camera movement, moving reflections and drifting gold dust.
+Depth estimates use Depth Anything V2 Small. No concert video is included.

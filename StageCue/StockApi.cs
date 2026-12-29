@@ -12,9 +12,13 @@ internal sealed class StockApi : IDisposable
     public readonly LibraryStore Store;
     readonly HttpClient http;
     readonly SemaphoreSlim posters = new(3);
-    public StockApi(LibraryStore store, HttpMessageHandler? handler = null)
+    readonly string loops;
+    IEnumerable<string> Catalogs => new[] { "concert.json", "index.json", "originals.json" }.Select(name => Path.Combine(loops, name)).Where(File.Exists);
+    public bool HasLoops => Catalogs.Any();
+    public StockApi(LibraryStore store, HttpMessageHandler? handler = null, string? loopFolder = null)
     {
         Store = store;
+        loops = loopFolder ?? Path.Combine(AppContext.BaseDirectory, "Loops");
         http = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, AutomaticDecompression = DecompressionMethods.All }) { Timeout = Timeout.InfiniteTimeSpan };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("StageCue/0.4");
     }
@@ -138,8 +142,37 @@ internal sealed class StockApi : IDisposable
             return new ResultClip(new Credit("StageCue", i + 1, "StageCue originals", "", ""), c.Name, 6, "", file, file, DateTime.UnixEpoch);
         }).ToList();
     }
-    static string DemoFile(ResultClip item)
+    internal string LoopFile(Credit by)
     {
+        // Resolve only provider IDs, never a path supplied by a catalog or a favorite.
+        if (by.Provider is not (Pex or Bay or "StageCue") || by.Id <= 0) throw new LibraryProblem("Invalid offline loop ID.");
+        return Path.Combine(loops, $"{by.Provider}-{by.Id}.mp4");
+    }
+    internal List<ResultClip> InstalledLoops(string? song = null)
+    {
+        var list = new List<ResultClip>();
+        foreach (string catalog in Catalogs)
+        {
+            var entries = JsonSerializer.Deserialize<InstalledLoop[]>(File.ReadAllText(catalog));
+            foreach (var entry in entries ?? [])
+            {
+                if (entry?.By is not { Provider: Pex or Bay or "StageCue", Id: > 0 } by || string.IsNullOrWhiteSpace(entry.Title) ||
+                    entry.Width <= 0 || entry.Height <= 0 || entry.Duration <= 0 || (song != null && entry.Song != song)) continue;
+                if (!File.Exists(LoopFile(by)))
+                {
+                    if (song != null) throw new LibraryProblem("Missing loop • " + entry.Title);
+                    continue;
+                }
+                var media = new FormatChoice("", entry.Width, entry.Height);
+                list.Add(new(by, entry.Title, entry.Duration, "", media, media, DateTime.UnixEpoch)
+                    { Installed = true, Tags = entry.Tags, Song = entry.Song });
+            }
+        }
+        return list.DistinctBy(x => x.Key).ToList();
+    }
+    string OfflineFile(ResultClip item)
+    {
+        if (item.Installed) return LoopFile(item.By);
         var data = Show.Load(Program.Demo);
         return data.PathOf(data.Cues.ElementAt(checked((int)item.By.Id - 1)).File);
     }
@@ -147,11 +180,18 @@ internal sealed class StockApi : IDisposable
     {
         if (q.Source >= 3)
         {
-            var local = q.Source == 3;
-            var list = (local ? Local() : Store.Favorites()).Where(q.Accept).Where(x => string.IsNullOrWhiteSpace(q.Keyword) ||
-                (x.Title + " " + x.By.Creator + " " + x.By.Provider).Contains(q.Keyword, StringComparison.OrdinalIgnoreCase)).ToList();
-            return new(list.Skip((page - 1) * 5).Take(5).ToList(), list.Count > page * 5,
-                local ? "Offline demo • Original loops only. No stock services contacted." : "Favorites on this PC • Online items may need a connection.");
+            var (items, note) = q.Source switch
+            {
+                3 => (Local(), "Offline demo • Original loops only. No stock services contacted."),
+                5 => (InstalledLoops(), "Installed loops • Click to preview or drag a loop to a song."),
+                >= 6 when q.Song != null => (InstalledLoops(q.Song), q.Song + " • Preview a loop or add the full song to your setlist."),
+                _ => (Store.Favorites(), "Favorites on this PC • Online items may need a connection.")
+            };
+            var list = items.Where(q.Accept).Where(x => string.IsNullOrWhiteSpace(q.Keyword) ||
+                System.Globalization.CultureInfo.InvariantCulture.CompareInfo.IndexOf(
+                    $"{x.Title} {x.Song} {x.Tags} {x.By.Creator} {x.By.Provider}", q.Keyword,
+                    System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0).ToList();
+            return new(list.Skip((page - 1) * 5).Take(5).ToList(), list.Count > page * 5, note);
         }
         if (string.IsNullOrWhiteSpace(q.Keyword)) return new([], false, "Enter a keyword to search for videos.");
         string[] sources = q.Source == 0 ? [Bay, Pex] : q.Source == 1 ? [Bay] : [Pex];
@@ -207,7 +247,7 @@ internal sealed class StockApi : IDisposable
         await posters.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            if (x.Demo) return await Task.Run(() => Thumbnails.Decode(DemoFile(x)), token).ConfigureAwait(false);
+            if (x.Offline) return await Task.Run(() => Thumbnails.Decode(OfflineFile(x)), token).ConfigureAwait(false);
             if (x.Poster == "") return null;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(12000);
@@ -224,7 +264,7 @@ internal sealed class StockApi : IDisposable
     }
     public async Task Fetch(ResultClip item, string path, bool preview, IProgress<long>? progress, CancellationToken token)
     {
-        if (!item.Demo && (DateTime.UtcNow - item.Saved).TotalHours >= 24)
+        if (!item.Offline && (DateTime.UtcNow - item.Saved).TotalHours >= 24)
         {
             var fresh = await Page(item.By.Provider, "", 1, token, item.By.Id).ConfigureAwait(false);
             item = fresh.Items.FirstOrDefault(x => x.Key == item.Key) ?? throw new LibraryProblem("Refresh favorite • " + fresh.Status);
@@ -236,10 +276,10 @@ internal sealed class StockApi : IDisposable
             using (var sink = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
             {
                 created = true;
-                if (item.Demo)
+                if (item.Offline)
                 {
-                    using var demo = File.OpenRead(DemoFile(item));
-                    await demo.CopyToAsync(sink, timeout.Token).ConfigureAwait(false);
+                    using var local = File.OpenRead(OfflineFile(item));
+                    await local.CopyToAsync(sink, timeout.Token).ConfigureAwait(false);
                 }
                 else
                 {

@@ -26,11 +26,14 @@ public static class MoreChecks
         using (var stream = typeof(Show).Assembly.GetManifestResourceStream("StageCue.Legacy.json")!)
         using (var dst = File.Create(legacyFile)) stream.CopyTo(dst);
         var legacy = Show.Load(legacyFile);
+        check(legacy.BackingLevel == 1 && legacy.Cues.All(c => legacy.MixFor(legacy.Owner(c), c) == legacy.Defaults),
+            "legacy scenes inherit the show and keep full backing level");
         foreach (var file in legacy.Files) File.Copy(show.PathOf(file), legacy.PathOf(file));
         var oldBindings = legacy.Bindings.ToArray();
         legacy.Songs[0].Clips.Reverse(); legacy.Save();
         legacy = Show.Load(legacyFile);
         check(legacy.Cues.First().Name == "Tidal Ring" && legacy.Missing().Length == 0 && oldBindings.SequenceEqual(legacy.Bindings), "0.1 original show opens, reorders, saves and retains mappings");
+        CheckTransition(legacy, mixer, check);
         var song = show.Songs.First();
         var first = song.Clips[0]; var second = song.Clips[1]; var third = show.Songs[1].Clips.First(); var last = song.Clips.Last();
         var jump = new Mapping("Key Z", Command.Cue, first.Id);
@@ -55,6 +58,11 @@ public static class MoreChecks
         var start = new Mapping("Ch 3  Note 65", Command.StartBacking, song.Id);
         show.Bind(null, start);
         show.Effects = new() { Zoom = new(AudioBand.Bass, .4f), Split = new(AudioBand.Highs, .35f), ReleaseMs = 450 };
+        show.BackingLevel = .8;
+        song.Mix = new() { Sensitivity = 3, Light = .75, Reactive = false, Zoom = new(AudioBand.Mids, .8f) };
+        first.Mix = new() { Sensitivity = 0, BackingLevel = 0, Reactive = true, ReleaseMs = 60, Hue = new(AudioBand.Highs, .4f) };
+        first.Drawing = [new() { Tool = PaintTool.Stars, Rgb = 0x0011FF, Spread = 2, Speed = .5f, Density = .75f, Closeness = 2,
+            Points = [new(.25f, .3f), new(.42f, .7f)] }];
         show.Songs.Reverse(); song.Clips.Reverse();
         string copy = show.CopyTo(Path.Combine(folder, "Rehearsal ①"));
         var moved = Show.Load(copy);
@@ -71,6 +79,34 @@ public static class MoreChecks
         check(!moved.HasTarget(start), "detached track invalidates MIDI start");
         assigned.Track = song.Track;
         check(moved.Effects == show.Effects, "audio effect amounts, release and bands persist");
+        var cue = moved.Cues.Single(c => c.Id == first.Id);
+        check(cue.Drawing?.Single() is { Tool: PaintTool.Stars, Rgb: 0x0011FF, Spread: 2, Speed: .5f, Density: .75f, Closeness: 2 } stroke &&
+            stroke.Points.SequenceEqual(first.Drawing[0].Points) && moved.Cues.Count(c => c.Drawing != null) == 1,
+            "scene artwork, brush settings and path stay with the cue after copy, reorder and reload");
+        check(assigned.Mix == song.Mix && cue.Mix == first.Mix && moved.BackingLevel == .8,
+            "song defaults and scene overrides survive reorder, copy and reload by ID");
+        var mix = moved.MixFor(assigned, cue);
+        check(mix is { Sensitivity: 0, BackingLevel: 0, Reactive: true, Light: .75 } &&
+            mix.Effects == moved.Effects with { Zoom = new(AudioBand.Mids, .8f), Hue = new(AudioBand.Highs, .4f), ReleaseMs = 60 },
+            "explicit zero and effect rows override only the chosen song and show defaults");
+        moved.Reactive = false;
+        check(!moved.MixFor(assigned, cue).Reactive && cue.Mix!.Reactive == true, "master bypass preserves the scene switch");
+        moved.Reactive = true;
+        moved.Glow = .9; assigned.Mix = assigned.Mix! with { Light = .5 };
+        check(moved.MixFor(assigned, cue) == mix with { Glow = .9, Light = .5 } &&
+            moved.MixFor(assigned, assigned.Clips[0]) is { Sensitivity: 3, Reactive: false, BackingLevel: .8 } &&
+            moved.MixFor(moved.Songs[0], moved.Cues.First()) == moved.Defaults, "parent edits flow through without affecting sibling overrides");
+        cue.Mix = null;
+        check(moved.MixFor(assigned, cue) == moved.SongDefaults(assigned), "clearing scene overrides follows the song again");
+        foreach (var invalidMix in new MixOverrides[] { new() { BackingLevel = 1.01 }, new() { Sensitivity = -1 },
+            new() { Lines = 2 }, new() { ReleaseMs = 20 }, new() { Hue = new((AudioBand)99, .5f) } })
+        {
+            cue.Mix = invalidMix;
+            bool rejected = false;
+            try { moved.Save(); } catch (InvalidDataException) { rejected = true; }
+            check(rejected, "reject out-of-range scene mix setting");
+        }
+        cue.Mix = null;
         foreach (var (band, hz) in new[] { (AudioBand.Bass, 94), (AudioBand.Mids, 937), (AudioBand.Highs, 6000) })
         {
             var tone = new Spectrum();
@@ -102,9 +138,15 @@ public static class MoreChecks
         }
         using var reader = new AudioFileReader(moved.PathOf(song.Track!));
         var meter = new Spectrum();
-        var tap = new Tap(reader, meter, () => .5f);
+        float volume = .5f;
+        var tap = new Tap(reader, meter, () => volume);
         var data = new float[8192];
         check(tap.Read(data, 0, data.Length) == data.Length && meter.Levels.Full > .01f && data.Max() < .5, "backing read, gain and FFT without sound device");
+        volume = 0;
+        tap.Read(data, 0, data.Length);
+        check(data.Any(x => x != 0) && data[^1] == 0, "backing gain ramps to zero within a buffer");
+        tap.Read(data, 0, data.Length);
+        check(data.All(x => x == 0) && meter.Levels.Full > .01f, "muted backing keeps feeding the visual analysis");
         var pair = Fade.Weights(.5, false); var black = Fade.Weights(.5, true);
         check(pair == (.5f, .5f) && black == (0, 0) && Fade.Weights(1, true) == (0, 1) && Fade.Progress(5, 5, 0) == 1, "crossfade, dip, zero duration");
         string extra = Path.Combine(Path.GetDirectoryName(folder)!, "full hd test.mp4");
@@ -115,5 +157,34 @@ public static class MoreChecks
             while (sw.Elapsed.TotalSeconds < 5 && !deck.Ready && deck.Error == null) { deck.Update(mixer, 0); Thread.Sleep(5); }
             check(deck.Ready && deck.Width == 1920 && deck.Height == 1080, "1080p H.264 with embedded AAC • video only " + deck.Error);
         }
+    }
+    static void CheckTransition(Show show, Mixer mixer, Action<bool, string> check)
+    {
+        var song = show.Songs[0];
+        var a = song.Clips[0]; var b = song.Clips[1];
+        song.Mix = new() { BackingLevel = .8, Sensitivity = 2, ReleaseMs = 800 };
+        b.Mix = new() { BackingLevel = .2, Sensitivity = .5, ReleaseMs = 50 };
+        show.Seconds = 2; show.Dip = true;
+        using var tr = new Transport(mixer, show, _ => { });
+        tr.Request(a, 0);
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed.TotalSeconds < 6 && (tr.Live == null || tr.Standby?.Ready != true))
+        {
+            tr.Step(0); Thread.Sleep(5);
+        }
+        tr.Step(0, new(.5f, .5f, .5f, .5f), .5);
+        check(tr.Live?.Clip == a && tr.Standby?.Clip == b && tr.BackingLevel == .8 &&
+            tr.ProgramFrame.Pulse.Full > .99 && Math.Abs(tr.NextFrame.Pulse.Full - .25) < .001,
+            "live and preloaded scenes use separate input gain without changing live backing");
+        tr.Request(b, 0);
+        tr.Step(1, default, .2);
+        check(tr.Mixing && tr.A == 0 && tr.B == 0 && Math.Abs(tr.BackingLevel - .5) < .001 &&
+            tr.ProgramFrame.Pulse.Full > .7 && tr.NextFrame.Pulse.Full < .01,
+            "separate release envelopes and continuous backing through the black midpoint");
+        tr.ToggleBlack(1); tr.Step(3);
+        check(tr.Live?.Clip == b && tr.Master == 0 && tr.BackingLevel == .2, "blackout retains incoming backing level");
+        b.Mix = null;
+        tr.Step(3);
+        check(tr.BackingLevel == .8 && tr.ProgramFrame.Mix.Sensitivity == 2, "live reset takes effect without reloading video");
     }
 }

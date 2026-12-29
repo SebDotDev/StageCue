@@ -1,11 +1,12 @@
-STAGECUE 0.4  /  CLIP LIBRARY   •   WINDOWS x64
+STAGECUE 0.4  /  OPERATOR GUIDE   •   WINDOWS x64
 
 TRY IT WITHOUT KEYS
 1. Open StageCue.exe in the extracted folder. Keep Demo beside it. The
    portable app bundles .NET. It uses Windows Media Foundation, H.264
    decoding and Direct3D 11. It starts in rehearsal mode without sound.
-2. Select First Light and click Clip Library beside + Clips. With no API
-   keys you get Offline demo, ten original StageCue visuals. Try page 2.
+2. Select First Light and click Clip Library beside + Clips. If you have
+   Installed loops, search or browse them here without an API key. For
+   the ten original StageCue visuals, choose Offline demo. Try page 2.
 3. Click Solar Drift for a moving, silent preview. The main visual keeps
    playing. During library use, keyboard/MIDI cue triggers and grid takes
    are paused. Blackout and existing backing playback still work.
@@ -16,17 +17,101 @@ TRY IT WITHOUT KEYS
    cue controls. Click your new thumbnail to take it live. Importing does
    not take it live. Use ··· for clip settings and source credits.
 
+TOP MENUS
+• File holds New show, Open show, Save, Save copy and Load demo.
+• Setup opens Key & MIDI mapper or Audio & screens.
+• Project stays beside the menus. Ctrl+S saves the show.
+
+SONG COLLECTIONS
+In Clip Library, open the source list. Installed songs have a music note
+beside the title. Select one to browse its loops. Add full song copies all
+the visuals in order, including clips on other pages. Save your show.
+Show in setlist opens an existing song of the same name without replacing it.
+Use + Track to attach your own recording.
+
+DRAW ON THE CONSOLE
+Click Draw in the Live header or beside Song FX. Drag across the black
+pad. You see just your strokes there and the full picture on Live.
+Trail fades, Follow clears when you lift, and Keep adds editable paths.
+Draw on another tile opens a private pad with Keep selected. Use Take live
+to switch to that scene with its kept paths. File → Save stores them.
+Neon is a solid line. Size controls its width. Choose Ink or Dust to
+adjust particle density and closeness. Clicking or double-clicking
+a scene takes it once, closes the pad and clears the temporary drawing.
+Next cue, Space and MIDI cue changes do the same. Kept paths stay with
+their scene.
+
+EDIT SCENES
+Select a song and click Edit scenes. Choose a scene by name or use Page Up
+and Page Down. Switching scenes keeps your edits private. Apply changes
+keeps all drafts. Cancel discards them. Save with Ctrl+S on the console.
+
+• In Draw & particles, drag to draw. Trail starts with Ink. The pigment
+  drifts with your movement and fades over 2.4 seconds. Try Dust for fine
+  grains. Fade time ranges from 0.3 to 5 seconds. Clear removes the trail.
+• Choose Follow for a brush that clears as soon as you lift it.
+• Choose Keep strokes to place dots or draw paths that stay in the scene.
+  Neon draws solid lines. Sparks, Fireflies, Confetti, Stars and Ripples
+  keep moving. Try the rainbow swatch for multiple colors.
+• Density changes particle count. Raise Closeness to bring particles
+  nearer the path. Spread controls how far they can travel. Reset returns
+  all five sliders to 1×. For a lighter load on a laptop, lower Density.
+• Edit stroke selects the latest stroke. Click another path to adjust it.
+  Done editing restores your settings for the next stroke.
+• Erase stroke removes a path when you click near it. Choose a brush to
+  resume painting. Undo and Redo work separately for each scene.
+• Draw live shows the current drawing draft on the live scene. Hover stays
+  private. Stop live or switch scenes to restore the applied drawing.
+  Blackout controls actual output. Mapped triggers pause in the editor.
+
+PARTICLES ON THE BEAT
+Audio spread starts off for each scene. In Draw & particles, turn it on,
+choose Bass and try Push at 100% with Return at 240 ms. Use Test beat to
+preview silently. Push increases travel on a hit. Return controls how
+fast it settles. Neon stays still. Drawing still works with no sound.
+For real input, choose backing or a live mixer in Audio & screens. Turn
+on the reaction master and React to audio. Raise Input gain above zero.
+
+DRAW WITH YOUR HAND
+1. Choose Webcam, select a camera and click Start camera. Face one palm
+   toward the camera. Try Index only or All fingers. Mirror reverses X.
+2. Check the fingertip circles before clicking Start drawing. In Trail,
+   each finger leaves its own fading path. Make a fist to stop emitting
+   or pause to clear the trails. Choose Keep strokes for saved paths.
+3. For projection, choose Draw live before Start drawing. Camera video
+   stays local. Only your strokes go to the output. Stop camera, change
+   tabs or switch scenes to stop tracking. Apply and save your drawing.
+   If no camera opens, check Windows camera permissions for desktop apps.
+
+SET AUDIO AND VISUALS
+Click Edit on a thumbnail to open Audio & FX. Clicking the picture
+still takes the scene live. Use Song FX for the selected song or Show FX
+for the whole show.
+
+• Input gain sets how strongly the sound drives the visuals. Backing level
+  sets playback volume as a percentage of this PC's Master. Taking a cue
+  fades to its backing level without starting or changing the track.
+• Set glow, brightness and scanlines. Try Test beat and Bass pulse for a
+  silent preview. Choose a band and amount for each reactive effect.
+  Audio reaction → Master switches reaction on or off across all scenes.
+• Use ↶ to reset one row or Use song defaults to reset a whole scene.
+  Other controls keep following the song and show. Applying changes
+  updates a live scene immediately. Drawings have their own Clear button.
+
 STACK LAYERS
 Drag a clip onto the center of another tile. Release at + Add overlay
 to stack it at 50% opacity without moving either clip. For another song,
 right-click the destination tile and choose the song and clip. To move
 a tile, drop at the mint line along an edge. Esc cancels the drag.
 
-Click Layers on a clip thumbnail. Add up to three videos or images over
-the base clip. Choose a video from the show or use + From file for H.264,
-PNG or JPEG. The top row is in front. Select a row to move it, resize it,
-change its opacity or blend it with the layers below. Apply layers and
-save. Take the clip again to put edits to a live scene on screen.
+Click Layers on a thumbnail. Move a slider to fade that layer in the
+preview. The top layer sits in front. The base fades to black.
+Pick a clip under the preview and click + Add layer, or use + From file
+to add videos or pictures. A scene can hold a base and three overlays.
+More controls lets you reorder, remove, blend, resize and position layers,
+add drawings and copy picture effects. Click Apply changes, then save.
+Opacity edits alone keep live playback running. Take the scene again
+after changing the stack.
 
 SEARCH ONLINE
 Open Clip Library → API keys. Paste keys only into the app's masked fields
@@ -56,8 +141,8 @@ Keys, bookmarks and cache stay under %LOCALAPPDATA%\StageCue\Library.
 Use Remove in API keys to forget a key. The show contains no API keys.
 
 RUN A SHOW
-• New creates a folder. Add songs, then + Clips or drop H.264 MP4, M4V
-  or MOV files. Select a song to browse without interrupting playback.
+• File → New show creates a folder. Add songs, then use + Clips or drop
+  H.264 MP4, M4V, MOV, PNG or JPEG files. Select a song at any time.
   Click a tile to take it live. Drag to an edge to rearrange. The line
   shows the destination. Scroll long songs with the wheel. The green
   LIVE and amber NEXT markers follow the new order.
@@ -71,10 +156,8 @@ RUN A SHOW
   map Start backing / [song] to a pad. Each press plays that song from
   the start, replacing current backing without switching visuals. Bind
   Play / pause and Stop separately. Start with low volume.
-• Audio reaction → Effects lets you preview glow, brightness, zoom, hue,
-  RGB split and ripple. Choose a band and amount for each. Try Test beat
-  for a silent preview, then Apply & enable and save. To use a live input
-  for analysis only, select Live mixer and enable it in Audio & screens.
+• Choose Live mixer and enable capture in Audio & screens to drive the
+  visuals from an external mixer. StageCue uses this input for analysis only.
 • Use Windows Extend. Select separate console and projector displays,
   Apply and click Project to confirm. Esc outside a drag stops projection.
   Recheck assignments after changing screens. Device choices stay on the PC.

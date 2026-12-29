@@ -6,24 +6,32 @@ public partial class Desk
     void Dirty() { dirty = true; TitleBar(); }
     void TitleBar()
     {
+        Title = "StageCue 0.4 • " + show.Name + (dirty ? " *" : "");
         ShowName.Text = show.Name + (Demo ? "   /   Demo" : "") + (dirty ? "   •" : "");
         ShowName.ToolTip = show.Manifest;
     }
-    void Load(Show data, bool demo = false)
+    void Load(Show data, bool cueFirst = false)
     {
+        ClosePad();
         if (library) ShutdownLibrary();
-        StopProjection(); audio.Stop(); transport?.Dispose();
+        StopProjection(); audio.Stop(); backingSong = null; transport?.Dispose();
         scrollBySong.Clear(); displayed = null; ClipScroll.ScrollToTop();
         initializing = true; show = data; selected = show.Songs.FirstOrDefault(); dirty = false;
         transport = new(mixer, show, Status);
         pulse = default;
         lastLive = lastStandby = null;
-        Duration.Value = show.Seconds; Glow.Value = show.Glow; Light.Value = show.Light;
-        Lines.Value = show.Lines; Sensitivity.Value = show.Sensitivity; Reactive.IsChecked = show.Reactive;
-        initializing = false; Numbers(); TitleBar(); RenderList();
-        transport.Refresh(); if (demo && show.Cues.Any()) transport.Request(show.Cues.First(), Now);
+        Duration.Value = show.Seconds; SyncDefaults(); TitleBar(); RenderList();
+        transport.Refresh(); if (cueFirst && show.Cues.Any()) transport.Request(show.Cues.First(), Now);
         int missing = show.Missing().Length;
-        Status(missing > 0 ? $"{missing} missing files • Check media" : mixer.Software ? "Software rendering • test performance" : demo ? "Demo • click Play for sound" : "Show loaded • Next takes the first cue live");
+        Status(missing > 0 ? $"{missing} missing files • Check media" : mixer.Software ? "Software rendering • test performance" :
+            !cueFirst ? "Show loaded • Next takes the first cue live" : Demo ? "Demo • click Play for sound" : "Rehearsal • Edit scenes to draw or adjust the selected song");
+    }
+    void SyncDefaults()
+    {
+        initializing = true;
+        Glow.Value = show.Glow; Light.Value = show.Light; Lines.Value = show.Lines;
+        Sensitivity.Value = show.Sensitivity; Reactive.IsChecked = show.Reactive;
+        initializing = false; Numbers();
     }
     bool CanReplace()
     {
@@ -122,8 +130,8 @@ public partial class Desk
         var open = new OpenFileDialog
         {
             Multiselect = !track,
-            Title = track ? "Choose a backing track" : "Choose H.264 videos",
-            Filter = track ? "Audio files|*.wav;*.mp3;*.m4a;*.aif;*.aiff" : "H.264 video|*.mp4;*.m4v;*.mov"
+            Title = track ? "Choose a backing track" : "Choose videos or images",
+            Filter = track ? "Audio files|*.wav;*.mp3;*.m4a;*.aif;*.aiff" : "Video or image|*.mp4;*.m4v;*.mov;*.png;*.jpg;*.jpeg"
         };
         if (open.ShowDialog(this) != true) return;
         ImportFiles(song, open.FileNames, track, song.Clips.Count);
@@ -150,12 +158,19 @@ public partial class Desk
         var clear = new CheckBox { Content = "Detach backing track and remove its start bindings", Margin = new(0, 8, 0, 2) };
         if (item is Clip clip)
         {
-            dlg.Add(loop); dlg.Label(clip.File);
+            if (!clip.IsStill) dlg.Add(loop);
+            dlg.Label(clip.File);
             if (clip.Credit is { } credit)
             {
                 dlg.Label(credit.Creator + "   /   " + credit.Provider + " #" + credit.Id, "Mint");
                 if (credit.Provider is "Pixabay" or "Pexels")
                     dlg.Row(Sheet.Btn("Video page ↗", () => Visit(credit.SourcePage)), Sheet.Btn("Creator ↗", () => Visit(credit.Profile)));
+                else if (credit.Provider == "StageCue" && StockApi.SafeHost(credit.SourcePage, "esawebb.org"))
+                {
+                    dlg.Label("Webb image adapted with cropping, colour grading, lighting and camera motion.");
+                    dlg.Row(Sheet.Btn("Source image ↗", () => Visit(credit.SourcePage)),
+                        Sheet.Btn("CC BY 4.0 ↗", () => Visit("https://creativecommons.org/licenses/by/4.0/")));
+                }
             }
         }
         else if (owner.Track != null) { dlg.Label(owner.Track); dlg.Add(clear); }
