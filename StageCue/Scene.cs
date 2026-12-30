@@ -85,7 +85,7 @@ public sealed class Scene : IDisposable
             if (Image != null) UpdateDrawing(mixer, now);
             return;
         }
-        bool changed = background.Update(mixer, now);
+        bool changed = background.Update(mixer, now, Mix.Speed);
         if (background.Ready && UpdateDrawing(mixer, now) && order.Paint < order.Fx) changed = true;
         bool ready = background.Ready;
         int belowFx = order.MediaIndex(order.Fx);
@@ -93,7 +93,7 @@ public sealed class Scene : IDisposable
         {
             var (layer, source) = stack[i];
             source.Clip.Loop = layer.Loop;
-            if (source.Update(mixer, now) && i < belowFx) changed = true;
+            if (source.Update(mixer, now, Mix.Speed) && i < belowFx) changed = true;
             ready &= source.Ready;
         }
         if (!ready || !(changed || redraw || Image == null)) return;

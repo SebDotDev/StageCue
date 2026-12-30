@@ -58,9 +58,10 @@ public static class MoreChecks
         var start = new Mapping("Ch 3  Note 65", Command.StartBacking, song.Id);
         show.Bind(null, start);
         show.Effects = new() { Zoom = new(AudioBand.Bass, .4f), Split = new(AudioBand.Highs, .35f), ReleaseMs = 450 };
-        show.BackingLevel = .8;
-        song.Mix = new() { Sensitivity = 3, Light = .75, Reactive = false, Zoom = new(AudioBand.Mids, .8f) };
-        first.Mix = new() { Sensitivity = 0, BackingLevel = 0, Reactive = true, ReleaseMs = 60, Hue = new(AudioBand.Highs, .4f) };
+        check(show.Speed == 1, "legacy shows play at normal speed");
+        show.BackingLevel = .8; show.Speed = 1.25;
+        song.Mix = new() { Speed = .75, Sensitivity = 3, Light = .75, Reactive = false, Zoom = new(AudioBand.Mids, .8f) };
+        first.Mix = new() { Speed = 1, Sensitivity = 0, BackingLevel = 0, Reactive = true, ReleaseMs = 60, Hue = new(AudioBand.Highs, .4f) };
         first.Drawing = [new() { Tool = PaintTool.Stars, Rgb = 0x0011FF, Spread = 2, Speed = .5f, Density = .75f, Closeness = 2,
             Points = [new(.25f, .3f), new(.42f, .7f)] }];
         show.Songs.Reverse(); song.Clips.Reverse();
@@ -86,6 +87,8 @@ public static class MoreChecks
         check(assigned.Mix == song.Mix && cue.Mix == first.Mix && moved.BackingLevel == .8,
             "song defaults and scene overrides survive reorder, copy and reload by ID");
         var mix = moved.MixFor(assigned, cue);
+        check(moved.Speed == 1.25 && moved.SongDefaults(assigned).Speed == .75 && mix.Speed == 1,
+            "show, song and explicit normal scene speed survive copy and reload");
         check(mix is { Sensitivity: 0, BackingLevel: 0, Reactive: true, Light: .75 } &&
             mix.Effects == moved.Effects with { Zoom = new(AudioBand.Mids, .8f), Hue = new(AudioBand.Highs, .4f), ReleaseMs = 60 },
             "explicit zero and effect rows override only the chosen song and show defaults");
@@ -98,7 +101,8 @@ public static class MoreChecks
             moved.MixFor(moved.Songs[0], moved.Cues.First()) == moved.Defaults, "parent edits flow through without affecting sibling overrides");
         cue.Mix = null;
         check(moved.MixFor(assigned, cue) == moved.SongDefaults(assigned), "clearing scene overrides follows the song again");
-        foreach (var invalidMix in new MixOverrides[] { new() { BackingLevel = 1.01 }, new() { Sensitivity = -1 },
+        foreach (var invalidMix in new MixOverrides[] { new() { Speed = .24 }, new() { Speed = 2.01 },
+            new() { BackingLevel = 1.01 }, new() { Sensitivity = -1 },
             new() { Lines = 2 }, new() { ReleaseMs = 20 }, new() { Hue = new((AudioBand)99, .5f) } })
         {
             cue.Mix = invalidMix;
@@ -162,8 +166,8 @@ public static class MoreChecks
     {
         var song = show.Songs[0];
         var a = song.Clips[0]; var b = song.Clips[1];
-        song.Mix = new() { BackingLevel = .8, Sensitivity = 2, ReleaseMs = 800 };
-        b.Mix = new() { BackingLevel = .2, Sensitivity = .5, ReleaseMs = 50 };
+        song.Mix = new() { Speed = 1.5, BackingLevel = .8, Sensitivity = 2, ReleaseMs = 800 };
+        b.Mix = new() { Speed = .5, BackingLevel = .2, Sensitivity = .5, ReleaseMs = 50 };
         show.Seconds = 2; show.Dip = true;
         using var tr = new Transport(mixer, show, _ => { });
         tr.Request(a, 0);
@@ -181,10 +185,26 @@ public static class MoreChecks
         check(tr.Mixing && tr.A == 0 && tr.B == 0 && Math.Abs(tr.BackingLevel - .5) < .001 &&
             tr.ProgramFrame.Pulse.Full > .7 && tr.NextFrame.Pulse.Full < .01,
             "separate release envelopes and continuous backing through the black midpoint");
-        tr.ToggleBlack(1); tr.Step(3);
+        // Pump the bounded decoder queues without advancing the show clock.
+        void At(double now, double outgoing, double incoming)
+        {
+            watch.Restart();
+            while (watch.Elapsed.TotalSeconds < 5 &&
+                (tr.Live!.Position < outgoing - .06 || tr.Standby!.Position < incoming - .06))
+            {
+                tr.Step(now); Thread.Sleep(2);
+            }
+            check(Math.Abs(tr.Live!.Position - outgoing) < .07 && Math.Abs(tr.Standby!.Position - incoming) < .07,
+                $"independent clip speeds during a fade at {now}s");
+        }
+        At(1, 1.5, .5);
+        b.Mix = b.Mix with { Speed = 2 };
+        At(1.5, 2.25, 1.5);
+        tr.ToggleBlack(1.5); tr.Step(3.5);
         check(tr.Live?.Clip == b && tr.Master == 0 && tr.BackingLevel == .2, "blackout retains incoming backing level");
         b.Mix = null;
-        tr.Step(3);
-        check(tr.BackingLevel == .8 && tr.ProgramFrame.Mix.Sensitivity == 2, "live reset takes effect without reloading video");
+        tr.Step(3.5);
+        check(tr.BackingLevel == .8 && tr.ProgramFrame.Mix.Sensitivity == 2 && tr.Live!.Mix.Speed == 1.5,
+            "live reset takes effect without reloading video");
     }
 }

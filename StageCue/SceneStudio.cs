@@ -168,11 +168,12 @@ public sealed partial class ReactionEditor
         foreach (var (item, row) in sceneRows)
         {
             edits.TryGetValue(item, out var edit);
-            bool fx = edit == null ? item.Mix != null : edit.Mix != null;
+            var mix = edit == null ? item.Mix : edit.Mix;
             int n = edit?.Drawing.Strokes.Count ?? item.Drawing?.Count ?? 0;
             var preview = edit?.Preview ?? item;
             var tags = new List<string>();
-            if (fx) tags.Add("FX");
+            if (mix?.Speed is double speed) tags.Add($"{speed:0.##}×");
+            if (mix != null && mix with { Speed = null } != Empty) tags.Add("FX");
             if (preview.ParticleAudio is { Enabled: true } sound) tags.Add(sound.Band.ToString());
             if (n > 0) tags.Add(n + (n == 1 ? " stroke" : " strokes"));
             if (preview.Layers.Count > 0) tags.Add($"+{preview.Layers.Count}");

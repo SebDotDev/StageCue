@@ -177,13 +177,21 @@
                 <Slider x:Name="Duration" Maximum="8" TickFrequency=".1" IsSnapToTickEnabled="True" ValueChanged="Adjust"/>
             </StackPanel>
         </Border>
-        <Border x:Name="DefaultsPanel" Grid.Row="1" Style="{StaticResource Panel}" Margin="0,12,0,0" Padding="14,12">
-            <StackPanel>
-                <TextBlock Text="SHOW DEFAULTS" Style="{StaticResource Caption}" Margin="0,0,0,7"/>
+        <Border x:Name="DefaultsPanel" Grid.Row="1" Style="{StaticResource Panel}" Margin="0,12,0,0" Padding="14,6">
+            <StackPanel TextElement.FontSize="13">
+                <DockPanel Margin="0,0,0,2">
+                    <TextBlock Text="SHOW DEFAULTS" Style="{StaticResource Caption}"/>
+                    <Button Content="↶ 1×" HorizontalAlignment="Right" MinHeight="18" Padding="6,0" FontSize="12"
+                            Click="NormalSpeed" ToolTip="Reset show clip speed to normal"/>
+                </DockPanel>
+                <DockPanel><TextBlock Text="Clip speed"/><TextBlock x:Name="SpeedText" Foreground="{StaticResource Mint}" TextAlignment="Right"/></DockPanel>
+                <Slider x:Name="ClipSpeed" Minimum="{x:Static local:SceneMix.MinSpeed}" Maximum="{x:Static local:SceneMix.MaxSpeed}"
+                        TickFrequency="{x:Static local:SceneMix.SpeedStep}" IsSnapToTickEnabled="True" Value="1" ValueChanged="Adjust"
+                        AutomationProperties.Name="Show clip speed" ToolTip="Default video speed. Song FX or a scene’s Edit button can override it. Audio stays at normal speed."/>
                 <DockPanel><TextBlock Text="Glow"/><TextBlock x:Name="GlowPct" TextAlignment="Right"/></DockPanel>
-                <Slider x:Name="Glow" Maximum="1" ValueChanged="Adjust" Margin="0,0,0,5"/>
+                <Slider x:Name="Glow" Maximum="1" ValueChanged="Adjust"/>
                 <DockPanel><TextBlock Text="Brightness"/><TextBlock x:Name="LightPct" TextAlignment="Right"/></DockPanel>
-                <Slider x:Name="Light" Maximum="2" ValueChanged="Adjust" Margin="0,0,0,5"/>
+                <Slider x:Name="Light" Maximum="2" ValueChanged="Adjust"/>
                 <DockPanel><TextBlock Text="Scanlines"/><TextBlock x:Name="LinesPct" TextAlignment="Right"/></DockPanel>
                 <Slider x:Name="Lines" Maximum="1" ValueChanged="Adjust"/>
             </StackPanel>

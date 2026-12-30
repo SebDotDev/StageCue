@@ -1,6 +1,6 @@
 # StageCue
 
-**Live video cues for Windows x64 · Version 0.4.1**
+**Live video cues for Windows x64 · Version 0.4.2**
 
 **[Download StageCue for Windows x64](https://github.com/SebDotDev/StageCue/releases/latest/download/StageCue-Setup-x64.exe)** · [Release notes and SHA-256](https://github.com/SebDotDev/StageCue/releases/latest)
 
@@ -140,6 +140,7 @@ Click **Edit** on a thumbnail to open **Audio & FX** for that scene. Clicking th
 
 Each row follows its parent until you change it. A mint **Edit** button marks a drawing or custom settings. Use **↶** to reset one row, or **Use song defaults** to clear the scene's audio and effect overrides while keeping its drawing. **Use show defaults** does the same for a song. Live and Next show which effect settings are in use.
 
+- **Clip speed** ranges from 0.25× to 2×. Move the slider under **Show defaults** to change the live speed, or open **Song FX** or a scene's **Edit → Audio & FX** to preview a local speed before applying it. A scene setting takes priority over the song, which takes priority over the show. Use **↶** beside the speed slider to follow the parent again. All video layers share the speed. Backing audio, drawing trails and transitions keep their normal timing.
 - **Input gain** controls how strongly the backing track or mixer drives the visuals. Choose **Audio & screens → Live mixer** and enable capture to analyze external sound. Mixer input stays silent. **Test beat** runs only in the private preview.
 - **Backing level** scales the backing track against the **Master** volume on this PC. A 60% scene at 65% master gives 39% output. Once a scene is live, its level follows the visuals, even if a different song's backing is playing. The level moves smoothly between scenes and holds during blackout. Lowering it leaves the visual analysis intact.
 - **Picture** sets glow, brightness and scanlines. **React to audio** adds glow, brightness, zoom, hue shift, RGB split and ripple. Each effect has a band and amount. Set the amount to zero to disable it. Lower **Release** for a faster decay. **Classic** restores the original reaction settings. The **Audio reaction** master and **Toggle audio reaction** binding can bypass all reactions together.

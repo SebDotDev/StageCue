@@ -159,6 +159,20 @@ public static class Checks
         }
         tr.Refresh(); WaitReady();
         var bright = read(tr.Standby!.Image);
+        moved.Speed = .5;
+        var layered = tr.Standby;
+        var stack = layered.Frame.Stack!;
+        tr.Step(8);
+        check(layered.Position == 0 && stack.All(s => s.Source.Position == 0), "standby holds the first frame at any speed");
+        layered.Play(8);
+        var wait = Stopwatch.StartNew();
+        while (wait.Elapsed.TotalSeconds < 5 && (layered.Position < .44 || stack.Take(2).Any(s => s.Source.Position < .44)))
+        {
+            tr.Step(9); Thread.Sleep(2);
+        }
+        check(Math.Abs(layered.Position - .5) < .07 && stack.Take(2).All(s => Math.Abs(s.Source.Position - .5) < .07)
+            && stack[2].Source.Position == 0, "video layers share the scene speed and images remain still");
+        moved.Speed = 1;
         cue.Layers = [cue.Layers[0], cue.Layers[2], cue.Layers[1]];
         tr.Refresh(); WaitReady();
         var opaque = read(tr.Standby!.Image);

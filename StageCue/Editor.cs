@@ -29,7 +29,7 @@ public partial class Desk
     void SyncDefaults()
     {
         initializing = true;
-        Glow.Value = show.Glow; Light.Value = show.Light; Lines.Value = show.Lines;
+        ClipSpeed.Value = show.Speed; Glow.Value = show.Glow; Light.Value = show.Light; Lines.Value = show.Lines;
         Sensitivity.Value = show.Sensitivity; Reactive.IsChecked = show.Reactive;
         initializing = false; Numbers();
     }

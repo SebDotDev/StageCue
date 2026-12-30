@@ -71,11 +71,18 @@ public partial class Desk
                 transport.NextFrame.Mix == effects.PreviewMix && transport.ProgramFrame.Mix == show.Defaults &&
                 Math.Abs(audio.Gain - Gain.Value) < .001, "applying to Next updates only its preview and keeps live gain and playback");
             var song = show.Songs[0];
+            ClipSpeed.Value = .75;
+            await Until(() => transport.ProgramFrame.Mix.Speed == .75);
+            Check(transport.NextFrame.Mix.Speed == .5 && transport.Live == originalLive && transport.Standby == originalNext,
+                "console speed updates live without replacing decoders or overriding a custom scene");
+            ClipSpeed.Value = 1;
             var songEditor = new ReactionEditor(this, show, mixer, song, originalLive.Clip, () => default, "Backing track");
             songEditor.SetLevel("Scanlines", .2);
+            songEditor.SetLevel("Clip speed", 1.25);
             ApplyMix(song, songEditor); songEditor.Close();
             await Until(() => LiveFx.Text == "SONG FX" && transport.NextFrame.Mix.Lines == .2);
-            Check(transport.ProgramFrame.Mix.Lines == .2 && transport.NextFrame.Mix.Light == 1.25 &&
+            Check(transport.ProgramFrame.Mix.Speed == 1.25 && transport.NextFrame.Mix.Speed == .5 &&
+                transport.ProgramFrame.Mix.Lines == .2 && transport.NextFrame.Mix.Light == 1.25 &&
                 show.Lines == 0 && originalLive.Clip.Mix == null, "song edits reach live and next without overwriting scene edits or show defaults");
             var general = new ReactionEditor(this, show, mixer, null, originalLive.Clip, () => default, "Backing track");
             general.SetLevel("Input gain", 2);
@@ -326,13 +333,18 @@ public sealed partial class ReactionEditor
         hue.Children.OfType<ComboBox>().Single().SelectedItem = AudioBand.Highs;
         hue.Children.OfType<Slider>().Single().Value = .6;
         SetLevel("Input gain", 2.5); SetLevel("Backing level", .6); SetLevel("Brightness", 1.25);
+        SetLevel("Clip speed", 1.5);
+        Level("Clip speed").Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        check(Overrides?.Speed == null && PreviewMix.Speed == parent.Speed && PreviewMix.Light == 1.25,
+            "resetting speed restores inheritance and leaves picture settings intact");
+        SetLevel("Clip speed", .5);
         SetLevel("Glow", .7);
         Level("Glow").Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         check(Overrides is { Glow: null, Light: 1.25, Sensitivity: 2.5, BackingLevel: .6 } && PreviewMix.Glow == parent.Glow,
             "row reset restores only the inherited control");
         simulate.IsChecked = true;
         await until(() => preview.Frames > 2 && scene?.Ready == true && pulse.Bass > .3f);
-        check(scene!.Clip.Id == expected.Id, "private preview uses the chosen scene");
+        check(scene!.Clip.Id == expected.Id && scene.Mix.Speed == .5, "private preview uses the chosen scene and its speed");
         check(PreviewMix.Effects.Zoom.Amount > 0 && PreviewMix.Effects.Hue == new Modulation(AudioBand.Highs, .6f), "preset, frequency selector, strength and private beat render");
         snapshot(preview, scene.Frame with { Mix = PreviewMix, Pulse = pulse });
     }

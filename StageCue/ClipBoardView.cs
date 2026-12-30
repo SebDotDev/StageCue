@@ -49,7 +49,7 @@ public partial class Desk
         SongFx.IsEnabled = selected != null;
         SongFx.Content = selected?.Mix == null ? "Song FX" : "● Song FX";
         SongFx.Foreground = selected?.Mix == null ? Brushes.WhiteSmoke : BrushOf("Mint");
-        SongFx.ToolTip = selected == null ? null : "Edit audio and visuals for " + selected.Name;
+        SongFx.ToolTip = selected == null ? null : "Edit clip speed, audio and visuals for " + selected.Name;
         ImportTrack.Content = selected?.Track == null ? "+ Track" : "Replace";
         ImportTrack.ToolTip = selected == null ? null : "Set backing for " + selected.Name + " • map Start backing in Key & MIDI mapper";
         int n = selected?.Clips.Count ?? 0;
@@ -142,6 +142,12 @@ public partial class Desk
         edit.Margin = new(0); edit.MinHeight = 0; edit.Padding = new(0); edit.Width = 28; edit.FontSize = 16;
         edit.ToolTip = "Edit clip, loop or remove"; edit.Foreground = BrushOf("Muted"); edit.Background = Brushes.Transparent;
         DockPanel.SetDock(edit, Dock.Right); footer.Children.Add(edit);
+        if (clip.Mix?.Speed is double speed)
+        {
+            var rate = new TextBlock { Text = $"{speed:0.##}×", Foreground = BrushOf("Mint"), FontSize = 12,
+                Margin = new(4, 0, 0, 0), ToolTip = "This scene overrides the default clip speed" };
+            DockPanel.SetDock(rate, Dock.Right); footer.Children.Add(rate);
+        }
         if (clip.Loop)
         {
             var loop = new TextBlock { Text = "↻", Foreground = BrushOf("Muted"), FontSize = 12 };
@@ -190,7 +196,7 @@ public partial class Desk
             HorizontalAlignment.Left, clip.Layers.Count > 0 || clip.Layout != null, () => EditLayers(clip));
         bool custom = clip.Mix != null || clip.Drawing is { Count: > 0 } || clip.ParticleAudio?.Enabled == true;
         var draw = Tool("Draw", "Open the drawing pad for " + clip.Name, HorizontalAlignment.Center, false, () => TogglePad(clip));
-        Tool(custom ? "● Edit" : "Edit", "Edit drawing, particles, input gain and visual effects privately",
+        Tool(custom ? "● Edit" : "Edit", "Preview clip speed, drawing, particles, input gain and visual effects",
             HorizontalAlignment.Right, custom, () => EditMix(clip));
         grid.Children.Add(preview);
         var tile = new Tile { Clip = clip, Path = show.PathOf(clip.File), Frame = frame, Badge = badge, State = state, Fallback = fallback, Still = image, Draw = draw };

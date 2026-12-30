@@ -90,14 +90,15 @@ public sealed class Show
     public double Lines { get; set; }
     public double Sensitivity { get; set; } = 1.5;
     public double BackingLevel { get; set; } = 1;
+    public double Speed { get; set; } = 1;
     public AudioEffects Effects { get; set; } = new();
     [JsonIgnore] public SceneMix Defaults
     {
-        get => new(Glow, Light, Lines, Sensitivity, BackingLevel, Reactive, Effects);
+        get => new(Glow, Light, Lines, Sensitivity, BackingLevel, Reactive, Effects, Speed);
         set
         {
             Glow = value.Glow; Light = value.Light; Lines = value.Lines; Sensitivity = value.Sensitivity;
-            BackingLevel = value.BackingLevel; Reactive = value.Reactive; Effects = value.Effects;
+            BackingLevel = value.BackingLevel; Reactive = value.Reactive; Effects = value.Effects; Speed = value.Speed;
         }
     }
     // The show switch (including its MIDI binding) bypasses all reactions without erasing local choices.

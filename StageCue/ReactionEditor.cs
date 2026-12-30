@@ -246,7 +246,7 @@ public sealed partial class ReactionEditor : Sheet
         void SliderRow(StackPanel panel, string title, double value, double? local, double maximum, Action<double?> set,
             double minimum = 0, double step = .01, string format = "P0")
         {
-            var row = new DockPanel { Margin = new(0, 6, 0, 0) };
+            var row = new DockPanel { Margin = new(0, panel == levelsPanel ? 3 : 6, 0, 0) };
             panel.Children.Add(row);
             row.Children.Add(Text(title, 100));
             var changed = ResetButton(row, title, local.HasValue, () => set(null));
@@ -254,17 +254,23 @@ public sealed partial class ReactionEditor : Sheet
             var label = Text(Display(value), format == "ms" ? 75 : 54); label.TextAlignment = TextAlignment.Right;
             DockPanel.SetDock(label, Dock.Right); row.Children.Add(label);
             var slider = new Slider { Minimum = minimum, Maximum = maximum, TickFrequency = step, IsSnapToTickEnabled = true, Value = value };
+            System.Windows.Automation.AutomationProperties.SetName(slider, title);
             slider.ValueChanged += (_, _) => { set(slider.Value); label.Text = Display(slider.Value); changed(); };
             row.Children.Add(slider);
         }
         void Group(string title)
         {
-            var label = Heading(title); label.Margin = new(0, 12, 0, 0); levelsPanel.Children.Add(label);
+            var label = Heading(title); label.Margin = new(0, 7, 0, 0); levelsPanel.Children.Add(label);
         }
         Group("AUDIO");
         SliderRow(levelsPanel, "Input gain", mix.Sensitivity, draft.Sensitivity, 6, v => draft = draft with { Sensitivity = v }, step: .1, format: "0.0×");
         SliderRow(levelsPanel, "Backing level", mix.BackingLevel, draft.BackingLevel, 1, v => draft = draft with { BackingLevel = v });
         Group("PICTURE");
+        SliderRow(levelsPanel, "Clip speed", mix.Speed, draft.Speed, SceneMix.MaxSpeed, v =>
+        {
+            draft = draft with { Speed = v };
+            if (active != null) RefreshRows();
+        }, SceneMix.MinSpeed, SceneMix.SpeedStep, "0.##×");
         SliderRow(levelsPanel, "Glow", mix.Glow, draft.Glow, 1, v => draft = draft with { Glow = v });
         SliderRow(levelsPanel, "Brightness", mix.Light, draft.Light, 2, v => draft = draft with { Light = v });
         SliderRow(levelsPanel, "Scanlines", mix.Lines, draft.Lines, 1, v => draft = draft with { Lines = v });

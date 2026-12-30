@@ -41,6 +41,15 @@ a scene takes it once, closes the pad and clears the temporary drawing.
 Next cue, Space and MIDI cue changes do the same. Kept paths stay with
 their scene.
 
+CLIP SPEED
+Use Show defaults → Clip speed to change video speed from 0.25× to 2×.
+Use Song FX for a song or click Edit on a scene and choose Clip speed
+under Picture. Apply changes, then save the show with Ctrl+S.
+Scene speed takes priority over song speed, then the show default.
+Use ↶ beside the speed to follow the parent setting again.
+All video layers follow the scene. Music, fade times and drawing trails
+keep their normal timing.
+
 EDIT SCENES
 Select a song and click Edit scenes. Choose a scene by name or use Page Up
 and Page Down. Switching scenes keeps your edits private. Apply changes

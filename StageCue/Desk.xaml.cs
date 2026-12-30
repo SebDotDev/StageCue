@@ -272,12 +272,14 @@ public partial class Desk : Window
     }
     void PlayAudio(object s, RoutedEventArgs e) => Try(ToggleSound);
     void StopAudio(object s, RoutedEventArgs e) => audio.Stop();
+    void NormalSpeed(object s, RoutedEventArgs e) => ClipSpeed.Value = 1;
     void Adjust(object s, RoutedPropertyChangedEventArgs<double> e)
     {
         if (initializing) return;
         if (s == Gain) { local.Volume = Gain.Value; audio.Gain = OutputGain(backingSong); }
         else
         {
+            show.Speed = ClipSpeed.Value;
             show.Seconds = Duration.Value; show.Glow = Glow.Value; show.Light = Light.Value;
             show.Lines = Lines.Value; show.Sensitivity = Sensitivity.Value; Dirty();
         }
@@ -285,6 +287,7 @@ public partial class Desk : Window
     }
     void Numbers()
     {
+        SpeedText.Text = $"{show.Speed:0.##}×";
         SecondsText.Text = $"{show.Seconds:0.0} s"; GlowPct.Text = $"{show.Glow * 100:0}%";
         LightPct.Text = $"{show.Light * 100:0}%"; LinesPct.Text = $"{show.Lines * 100:0}%";
         SensePct.Text = $"{show.Sensitivity:0.0}×";
@@ -346,10 +349,10 @@ public partial class Desk : Window
         {
             label.Text = scene == null ? "" : scene.Clip.Mix != null ? "SCENE FX" :
                 scene.Song?.Mix != null ? "SONG FX" : "SHOW FX";
-            label.ToolTip = scene == null ? null : $"Input {scene.Mix.Sensitivity:0.0}×   •   Backing {scene.Mix.BackingLevel:P0}   •   Reaction {(scene.Mix.Reactive ? "on" : "off")}";
+            label.ToolTip = scene == null ? null : $"Clip speed {scene.Mix.Speed:0.##}×   •   Input {scene.Mix.Sensitivity:0.0}×   •   Backing {scene.Mix.BackingLevel:P0}   •   Reaction {(scene.Mix.Reactive ? "on" : "off")}";
         }
         Scope(LiveFx, live); Scope(NextFx, next); VolumeLabel();
-        LiveTime.Text = live == null ? "" : $"{live.Position:0.0}s    {(live.Clip.Loop ? "↻  LOOP" : "ONCE")}";
+        LiveTime.Text = live == null ? "" : $"{live.Mix.Speed:0.##}×    {live.Position:0.0}s    {(live.Clip.Loop ? "↻  LOOP" : "ONCE")}";
         LiveSong.Text = live?.Song?.Name ?? "Click a clip or press Next";
         NextSong.Text = next?.Song?.Name ?? "";
         ReadyText.Text = next == null ? "" : next.Error != null ? "UNAVAILABLE" : transport.Mixing ? $"MIX   {transport.Blend:P0}" : next.Ready ? "●   READY" : "LOADING";

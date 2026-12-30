@@ -20,7 +20,7 @@ public sealed class Deck : IDisposable
     readonly BlockingCollection<Frame> pending = new(6);
     sealed record Frame(double At, double Local, int Cycle, byte[] Pixels);
     Frame? head;
-    double started = -1;
+    double lastTick = -1, due;
     const SourceReaderIndex Video = SourceReaderIndex.FirstVideoStream;
     public Deck(Clip clip, string path, bool still = false)
     {
@@ -114,10 +114,15 @@ public sealed class Deck : IDisposable
             if (!quit.IsCancellationRequested) Error = $"{Clip.Name} • {ex.Message}";
         }
     }
-    public void Play(double now) => started = now;
-    public bool Update(Mixer mixer, double now)
+    public void Play(double now) { lastTick = now; due = 0; }
+    public bool Update(Mixer mixer, double now, double speed = 1)
     {
-        var due = started < 0 ? 0 : now - started;
+        // Scale only new time. A live speed edit must never retime frames already played.
+        if (lastTick >= 0 && now > lastTick)
+        {
+            due += (now - lastTick) * speed;
+            lastTick = now;
+        }
         Frame? frame = null;
         for (int i = 0; i < 7; i++)
         {
@@ -125,7 +130,7 @@ public sealed class Deck : IDisposable
             if (head.At > due || !Clip.Loop && head.Cycle > Loops) break;
             if (frame != null) ArrayPool<byte>.Shared.Return(frame.Pixels);
             frame = head; head = null;
-            if (started < 0) break;
+            if (lastTick < 0) break;
         }
         if (frame == null) return false;
         try
