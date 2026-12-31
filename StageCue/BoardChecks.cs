@@ -11,6 +11,56 @@ public partial class Desk
         public void Send(UIElement element) { RoutedEvent = ev; element.RaiseEvent(this); }
     }
     sealed class TestMove(Point position) : MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) { public readonly Point Pos = position; }
+    async Task CheckBank(string path, Action<bool, string> check, Func<Func<bool>, Task> until)
+    {
+        var live = transport.Live;
+        var next = transport.Standby;
+        var order = show.Songs.SelectMany(s => s.Clips).ToArray();
+        check(SetScroll.IsVisible && !BankGallery.IsVisible && TrackToggle.IsChecked == false &&
+            BankTotal.Text == order.Length.ToString(), "only the setlist starts expanded, with whole-show bank count");
+        SetToggle.IsChecked = false;
+        UpdateLayout();
+        check(!SetScroll.IsVisible && SetPanel.ActualHeight < 60 &&
+            BackingPanel.TranslatePoint(default, SetPanel).Y < 135, "all three headers collapse to the top");
+        TrackToggle.IsChecked = BankToggle.IsChecked = true;
+        SetToggle.IsChecked = true;
+        await until(() => bankCards.Count == order.Length && bankCards.Values.All(t => t.Still.Source != null));
+        Squares.IsChecked = true; RefreshBank(true);
+        await until(() => bankCards.Count == 10 && bankCards.Values.All(t => t.Still.Source != null));
+        var thumb = bankCards[1];
+        thumb.Button.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) { RoutedEvent = Mouse.MouseEnterEvent });
+        await until(() => HoverSurface.Frames >= 2 && hoverScene?.Position > 0);
+        check(HoverPanel.IsVisible && hoverItem?.Clip == order[1] && bankSelection == null && transport.Live == live &&
+            transport.Standby == next && BankColumns == 6, "hover alone plays a private floating preview in the compact grid");
+        Snapshot(Path.ChangeExtension(path, "hover.png"), preview: HoverSurface, picture: hoverScene!.Frame);
+        thumb.Button.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount) { RoutedEvent = Mouse.MouseLeaveEvent });
+        check(hoverScene == null && !HoverPanel.IsVisible, "moving away dismisses the hover preview");
+        Squares.IsChecked = false; RefreshBank(true);
+        await until(() => bankCards.Values.All(t => t.Still.Source != null));
+        bankCards[8].Button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await until(() => BankSurface.Frames >= 2 && BankTake.IsEnabled && bankPreview?.Position > 0);
+        Snapshot(Path.ChangeExtension(path, "bank.png"), preview: BankSurface, picture: bankPreview!.Frame);
+        check(SetScroll.ViewportHeight >= 53 && BankScroll.ViewportHeight >= SlotHeight * 4 - 1 &&
+            BankScroll.ViewportWidth >= Columns * SlotWidth - 1 && TrackToggle.IsChecked == true,
+            $"all sections fit with four rows of clips ({SetScroll.ViewportHeight}, {BankScroll.ViewportWidth}x{BankScroll.ViewportHeight})");
+        check(bankItems.Select(b => b.Clip).SequenceEqual(order) && bankPreview.Clip == order[8] &&
+            transport.Live == live && transport.Standby == next && !dirty && !transport.Waiting && !transport.Mixing,
+            "private preview across songs leaves the live decks and show alone");
+        BankSearch.Text = "éQUinox";
+        check(bankItems.Count == 2 && bankSelection?.Clip == order[8], "song filter ignores accents and case");
+        BankSearch.Text = "not a clip";
+        check(bankCards.Count == 0 && bankPreview == null && !BankTake.IsEnabled && BankEmpty.Text.Length > 0,
+            "no matches clears private preview and disables take");
+        BankSearch.Text = "afterglow.mp4";
+        bankCards[0].Button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        BankLocate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await until(() => tiles.Count == 2 && selected == show.Songs[1]);
+        check(!bankOpen && bankPreview == null && SetScroll.IsVisible && transport.Live == live && transport.Standby == next,
+            "locate a filename in its song without cueing");
+        TrackToggle.IsChecked = false;
+        Browse(show.Songs[0]);
+        await until(() => tiles.Count == 8 && tiles.Values.All(t => t.Still.Source != null));
+    }
     async Task BoardChecks(string path, Action<bool, string> check, Func<Func<bool>, Task> until)
     {
         var scratch = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "panel-" + Guid.NewGuid().ToString("N"));
@@ -19,6 +69,7 @@ public partial class Desk
         {
             Load(StageCue.Show.Load(original.CopyTo(scratch)), true);
             await until(() => transport.Live != null && transport.Standby?.Ready == true && tiles.Count == 8 && tiles.Values.All(t => t.Still.Source != null));
+            await CheckBank(path, check, until);
             var live = transport.Live!;
             var next = transport.Standby;
             var song = show.Songs.First(); var other = show.Songs[1];
@@ -112,6 +163,7 @@ public partial class Desk
                 saved.Resolve(Inputs.Route(saved, "Key Z", false)!, null)?.Id == order[4].Id && saved.Resolve(Inputs.Route(saved, "Ch 1  Note 51", false)!, null)?.Id == order[2].Id, "drag order and stable keyboard + MIDI targets survive save/reopen");
             Duration.Value = .45;
             tiles[1].Draw.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PadMode.SelectedIndex = (int)BrushMode.Keep;
             PadBrush.SelectedItem = PaintTool.Neon;
             PadInput(PaintAction.Start, 200, 150, 800, 450);
             PadInput(PaintAction.End, 600, 300, 800, 450);
@@ -123,6 +175,7 @@ public partial class Desk
             await until(() => transport.Live.Frame.Drawing == null);
             check(transport.Standby?.Clip == song.Clips[2], "global Next follows reordered cards");
             QuickDraw.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            PadMode.SelectedIndex = (int)BrushMode.Trail;
             PadBrush.SelectedItem = PaintTool.Ink;
             PadInput(PaintAction.Start, 200, 200, 800, 450);
             PadInput(PaintAction.End, 400, 250, 800, 450);
@@ -156,6 +209,13 @@ public partial class Desk
             Reveal(8); await until(() => ClipScroll.VerticalOffset > 0);
             Click(8);
             check(Clean() && transport.Standby == next && tiles[8].State.Text == "MISSING", "missing thumbnail cannot replace a live source");
+            BankToggle.IsChecked = true;
+            BankSearch.Text = "disconnected.mp4";
+            await until(() => bankCards.TryGetValue(0, out var card) && !card.Pending);
+            bankCards[0].Button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await until(() => bankPreview == null);
+            check(bankCards[0].Missing && !BankTake.IsEnabled && Clean(), "an offline bank clip cannot be taken live");
+            BankToggle.IsChecked = false;
             song.Clips.Remove(missing);
             var empty = new Song { Name = "New song" };
             show.Songs.Add(empty); Browse(empty);
@@ -181,6 +241,98 @@ public partial class Desk
             Reveal(empty.Clips.Count - 1);
             await until(() => tiles.ContainsKey(243) && tiles[243].Still.Source != null);
             check(Clean() && tiles.Count < 20, "last clip reachable with decoded thumbnail");
+            BankToggle.IsChecked = true;
+            await until(() => BankScroll.ScrollableHeight > 3000);
+            BankScroll.ScrollToBottom();
+            await until(() => bankCards.ContainsKey(bankItems.Count - 1));
+            check(bankCards.Count <= 28 && bankItems.Count == 254 && Clean(), "bank keeps repeated files and loads a bounded set of tiles");
+            BankSearch.Text = "Repeat 240";
+            await until(() => bankCards.Count == 1 && bankCards.ContainsKey(0));
+            bankCards[0].Button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await until(() => BankTake.IsEnabled);
+            BankTake.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await until(() => transport.Live?.Clip == empty.Clips[^1]);
+            check(!bankOpen && bankPreview == null && selected == empty, "explicit bank take switches to the chosen clip");
+            AutoRun.IsChecked = true;
+            autoAt = Now - .01;
+            RunSet(Now);
+            check(transport.Black && autoAt > Now && !transport.Waiting && !transport.Mixing, "blackout pauses automatic playback");
+            Blackout(this, new());
+            autoAt = Now - .01;
+            await until(() => transport.Live?.Clip == song.Clips[0] && transport.Standby?.Ready == true);
+            AutoRun.IsChecked = false;
+            check(transport.Live!.Clip == show.Cues.First(), "automatic playback wraps from the last cue to the first");
+            var clipSource = new Song { Name = "External collection" };
+            BankToggle.IsChecked = true;
+            AddSource(clipSource, order[1], original.PathOf(order[1].File));
+            BankSearch.Text = "external collection";
+            check(bankItems.Count == 1 && bankItems[0].External != null && bankSelection == null, "external sources are searchable without preselection");
+            ShowOnly.IsChecked = true; RefreshBank(true);
+            check(bankItems.Count == 0, "show filter hides external media");
+            ShowOnly.IsChecked = false; RefreshBank(true);
+            var menuBank = new ContextMenu();
+            var currentLive = transport.Live;
+            void Assign(int i)
+            {
+                FillSongMenu(menuBank, bankItems[0]);
+                ((MenuItem)menuBank.Items[i + 1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            }
+            Assign(1); Assign(2);
+            var assigned = other.Clips[^1]; var reused = empty.Clips[^1];
+            check(assigned.File == reused.File && assigned.Id != reused.Id && assigned.Layers != reused.Layers &&
+                File.Exists(show.PathOf(assigned.File)) && transport.Live == currentLive && !transport.Waiting && !transport.Mixing,
+                "right-click shares one local video across songs with independent editable cues and no take");
+            FillSongMenu(menuBank, bankItems[0]);
+            check(((MenuItem)menuBank.Items[2]).IsChecked && !((MenuItem)menuBank.Items[2]).IsEnabled, "assigned songs are marked in the menu");
+
+            BankSearch.Text = "Repeat ";
+            BankAll.IsChecked = true;
+            check(BankAdd.IsEnabled && SelectedBankItems().Length == 241 && bankCards.Count < 30,
+                "select all includes matching results outside the visible rows");
+            BankSearch.Text = "Repeat 24";
+            check(BankAll.IsChecked == false && !BankAdd.IsEnabled, "a new search clears the previous bulk selection");
+            BankSearch.Text = "Repeat ";
+            var destination = new Song { Name = "Autoplay test" };
+            show.Songs.Add(destination);
+            BankAll.IsChecked = true;
+            var batch = SelectedBankItems();
+            AssignBankItems(batch, destination);
+            check(destination.Clips.Count == 2 && destination.Clips[0].Name == "Repeat 0" &&
+                destination.Clips[1].Name == "Repeat 1" && NewForSong(batch, destination).Count == 0 &&
+                transport.Live == currentLive && !transport.Mixing && !transport.Waiting && BankAll.IsChecked == false,
+                "bulk assignment collects distinct files in filter order and preserves the live cue");
+            BankSearch.Clear();
+            BankAll.IsChecked = true;
+            check(SelectedBankItems().Length == bankItems.Count && bankItems.Count > 250, "clear search selects the complete bank");
+            BankToggle.IsChecked = false;
+            Browse(destination);
+            SetSongTimer(destination, true, 7, true, false);
+            check(transport.Live == currentLive && AutoplayButton.IsEnabled && AutoplayButton.Content.ToString()!.Contains("7s"),
+                "arming a song does not change the current cue");
+            SetSongTimer(destination, true, 7, true, true);
+            await until(() => transport.Live?.Clip == destination.Clips[0] && transport.Standby?.Ready == true);
+            double start = Now;
+            timedClip = null;
+            RunSet(start);
+            RunSet(start + 6.9);
+            check(autoAt == start + 7 && !transport.Mixing && !transport.Waiting, "song timer waits the chosen interval");
+            RunSet(start + 7);
+            await until(() => transport.Live?.Clip == destination.Clips[1] && transport.Standby?.Ready == true);
+            check(transport.Standby?.Clip == destination.Clips[0], "autoplay preloads the start of the same song");
+            SetSongTimer(destination, true, 5, false, false);
+            RunSet(Now + 6);
+            check(transport.Live?.Clip == destination.Clips[1] && !transport.Mixing && !transport.Waiting,
+                "autoplay can hold the last scene");
+            SetSongTimer(destination, true, 5, true, false);
+            RunSet(Now + 6);
+            await until(() => transport.Live?.Clip == destination.Clips[0] && transport.Standby?.Ready == true);
+            show.Save();
+            var reopened = StageCue.Show.Load(show.Manifest);
+            check(reopened.Songs[^1] is { Autoplay: true, AutoplaySeconds: 5, RepeatSong: true } &&
+                !reopened.Songs[0].Autoplay, "song playback loops locally and timing persists separately per song");
+            SetSongTimer(destination, false, 5, true, false);
+            RunSet(Now + 99);
+            check(!transport.Mixing && !transport.Waiting, "switching off a song timer restores manual playback");
         }
         finally
         {

@@ -34,6 +34,17 @@ public sealed class Clip : Item
         };
         return slot;
     }
+    public void RemoveLayer(int position)
+    {
+        var order = Order;
+        if (position < 0 || position >= Layers.Count + 2 || position == order.Paint || position == order.Fx)
+            throw new ArgumentOutOfRangeException(nameof(position));
+        Layers.RemoveAt(order.MediaIndex(position));
+        var next = order.RemoveMedia(position);
+        // Don't leave an invisible base after removing its last replacement.
+        if (Layers.Count == 0 && next.BaseOpacity == 0) next = next with { BaseOpacity = 1 };
+        Layout = next == LayerLayout.Default(Layers.Count) ? null : next;
+    }
     [JsonIgnore] public IEnumerable<string> Files => Layers.Select(l => l.File).Prepend(File);
 }
 // Positions run from the base toward the viewer. The media list fills the two special layers' gaps.
@@ -74,6 +85,16 @@ public sealed class Song : Item
 {
     public string? Track { get; set; }
     public List<Clip> Clips { get; set; } = [];
+    public bool Autoplay { get; set; }
+    public int AutoplaySeconds { get; set; } = 12;
+    public bool RepeatSong { get; set; } = true;
+
+    internal Clip? AutoNext(Clip current)
+    {
+        int index = Clips.IndexOf(current);
+        if (index < 0 || Clips.Count < 2) return null;
+        return index + 1 < Clips.Count ? Clips[index + 1] : RepeatSong ? Clips[0] : null;
+    }
 }
 public enum Command { Next, Blackout, Cue, SongNext, PlayPause, Stop, ToggleReactive, StartBacking }
 public sealed record Mapping(string Input, Command Action, Guid? Target = null);
@@ -180,6 +201,8 @@ public sealed class Show
         var ids = new HashSet<Guid>();
         if (Songs == null || Bindings == null || Songs.Any(x => x == null || x.Clips == null || x.Clips.Contains(null!)) || Bindings.Contains(null!))
             throw new InvalidDataException("Incomplete song or binding data.");
+        if (Songs.Any(x => x.AutoplaySeconds is < 1 or > 3600))
+            throw new InvalidDataException("Choose an autoplay interval between 1 and 3,600 seconds.");
         if (Version != 1 || string.IsNullOrWhiteSpace(Name) || Songs.Cast<Item>().Concat(Cues).Any(x => x.Id == Guid.Empty || !ids.Add(x.Id) || string.IsNullOrWhiteSpace(x.Name)) ||
            Bindings.Any(x => !HasTarget(x) || string.IsNullOrWhiteSpace(x.Input)) || Bindings.Select(m => m.Input).Distinct().Count() != Bindings.Count)
             throw new InvalidDataException("Invalid show names, IDs or input mappings.");

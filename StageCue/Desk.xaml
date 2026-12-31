@@ -8,7 +8,7 @@
     <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
         <Path Data="M0,4 L13,4 7,14 20,14 9,31 0,31 7,20 -5,20 Z" Fill="{StaticResource Mint}" Margin="5,0,11,0"/>
         <TextBlock Text="StageCue" FontWeight="Bold" FontSize="23"/>
-        <TextBlock Text="0.4" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Mint}" Margin="7,5,0,0"/>
+        <TextBlock Text="{x:Static local:Program.Release}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Mint}" Margin="7,5,0,0"/>
         <Border Background="{StaticResource Line}" Width="1" Height="23" Margin="19,0"/>
     </StackPanel>
     <StackPanel x:Name="LibraryTools" Visibility="Collapsed" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -27,6 +27,12 @@
                 </MenuItem>
                 <MenuItem Header="Open show" Click="OpenShow">
                     <MenuItem.Icon><Path Data="M1.5,15 V3 H7 L9,5 H15 V8 M1.5,15 L4,8 H17 L14.5,15 Z"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Open ZIP…" Click="OpenZip" ToolTip="Choose one or more zipped shows or clip collections">
+                    <MenuItem.Icon><Path Data="M2,2 H16 V6 H2 Z M3,6 V16 H15 V6 M9,8 V13 M6,10 L9,13 L12,10"/></MenuItem.Icon>
+                </MenuItem>
+                <MenuItem Header="Imported shows" Click="ImportedShows" ToolTip="Reopen a show you imported from ZIP">
+                    <MenuItem.Icon><Path Data="M2,2 H16 V6 H2 Z M2,9 H16 V16 H2 Z M7,12 H11"/></MenuItem.Icon>
                 </MenuItem>
                 <Separator/>
                 <MenuItem x:Name="SaveItem" Header="Save" Click="Save" InputGestureText="Ctrl+S">
@@ -51,6 +57,10 @@
             </MenuItem>
         </Menu>
         <Border Background="{StaticResource Line}" Width="1" Height="23" Margin="13,0"/>
+        <CheckBox x:Name="AutoRun" Content="Auto 12s" FontWeight="SemiBold" Margin="2,0,12,0"
+                  VerticalAlignment="Center" VerticalContentAlignment="Center" Foreground="{StaticResource Mint}"
+                  ToolTip="Repeat the entire setlist every 12 seconds per clip. This overrides song timers until unchecked."
+                  Checked="AutoChanged" Unchecked="AutoChanged"/>
         <Button x:Name="Project" Content="Project" Click="Projection" Margin="4,0" Foreground="{StaticResource Mint}"/>
         <Button Content="✕" Background="Transparent" ToolTip="Close StageCue" Click="ExitApp" Margin="4,0,0,0"/>
     </StackPanel>
@@ -61,38 +71,94 @@
         <ColumnDefinition Width="228"/><ColumnDefinition Width="*"/><ColumnDefinition Width="236"/>
     </Grid.ColumnDefinitions>
     <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="210"/></Grid.RowDefinitions>
-        <Border Style="{StaticResource Panel}" Padding="11">
+        <Grid.RowDefinitions>
+            <RowDefinition>
+                <RowDefinition.Style>
+                    <Style TargetType="RowDefinition">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsChecked, ElementName=SetToggle}" Value="False">
+                                <Setter Property="Height" Value="Auto"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </RowDefinition.Style>
+            </RowDefinition>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Border x:Name="SetPanel" Style="{StaticResource Panel}" Padding="10,8">
             <DockPanel>
-                <DockPanel DockPanel.Dock="Top" Margin="4,0,0,10">
-                    <Button Content="+  Song" DockPanel.Dock="Right" Click="AddSong" Padding="9,4"/>
-                    <TextBlock Text="SETLIST" Style="{StaticResource Caption}"/>
+                <DockPanel DockPanel.Dock="Top">
+                    <Button Content="+  Song" DockPanel.Dock="Right" Click="AddSong" Padding="9,4" Margin="6,0,0,0"
+                            Visibility="{Binding IsChecked, ElementName=SetToggle, Converter={StaticResource WhenOpen}}"/>
+                    <ToggleButton x:Name="SetToggle" Style="{StaticResource SectionHeader}" IsChecked="True" AutomationProperties.Name="Setlist">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="SETLIST"/>
+                            <TextBlock x:Name="SetTotal" Margin="8,0,0,0" Foreground="{StaticResource Muted}"/>
+                        </StackPanel>
+                    </ToggleButton>
                 </DockPanel>
-                <StackPanel DockPanel.Dock="Bottom">
-                    <Border Height="1" Background="{StaticResource Line}" Margin="0,8,0,10"/>
+                <StackPanel DockPanel.Dock="Bottom" Visibility="{Binding IsChecked, ElementName=SetToggle, Converter={StaticResource WhenOpen}}">
+                    <Border Height="1" Background="{StaticResource Line}" Margin="0,4,0,7"/>
                     <UniformGrid Columns="2">
                         <Button Content="Check media" Click="CheckMedia" Padding="3,6" Margin="0,0,3,0" FontSize="13"/>
                         <Button Content="Edit show" Click="RenameShow" Padding="3,6" Margin="3,0,0,0" FontSize="13"/>
                     </UniformGrid>
                 </StackPanel>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Setlist"/></ScrollViewer>
+                <ScrollViewer x:Name="SetScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,7,0,0"
+                              Visibility="{Binding IsChecked, ElementName=SetToggle, Converter={StaticResource WhenOpen}}">
+                    <StackPanel x:Name="Setlist"/>
+                </ScrollViewer>
             </DockPanel>
         </Border>
-        <Border Grid.Row="1" Style="{StaticResource Panel}" Padding="14" Margin="0,12,0,0">
+        <Border Grid.Row="1" x:Name="BankPanel" Style="{StaticResource Panel}" Padding="10,8" Margin="0,8,0,0">
+            <StackPanel>
+                <ToggleButton x:Name="BankToggle" Style="{StaticResource SectionHeader}" AutomationProperties.Name="Clip Bank"
+                              Checked="ToggleBank" Unchecked="ToggleBank" ToolTip="Browse every clip in this show">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Right" Background="#24413D" CornerRadius="5" Padding="8,2">
+                            <TextBlock x:Name="BankTotal" Foreground="{StaticResource Mint}"/>
+                        </Border>
+                        <TextBlock Text="CLIP BANK"/>
+                    </DockPanel>
+                </ToggleButton>
+                <StackPanel x:Name="BankInspector" Visibility="Collapsed">
+                    <Grid Height="110" Background="{StaticResource Ink}" Margin="0,5,0,0">
+                        <TextBlock x:Name="BankHint" HorizontalAlignment="Center" TextAlignment="Center" Foreground="{StaticResource Muted}" FontSize="13"/>
+                        <local:Surface x:Name="BankSurface" Visibility="Collapsed" AutomationProperties.Name="Private clip preview"/>
+                    </Grid>
+                    <TextBlock x:Name="BankTitle" FontWeight="SemiBold" Margin="2,5,2,0"/>
+                    <TextBlock x:Name="BankSong" Style="{StaticResource Caption}" Margin="2,0,2,6"/>
+                    <UniformGrid Columns="2">
+                        <Button x:Name="BankLocate" Content="Show in song" Click="LocateBankClip" FontSize="13" Padding="3,4" Margin="0,0,3,0"/>
+                        <Button x:Name="BankTake" Content="Take live" Click="TakeBankClip" FontSize="13" Padding="3,4" Margin="3,0,0,0" Background="#452D39" Foreground="{StaticResource Red}"/>
+                    </UniformGrid>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+        <Border Grid.Row="2" x:Name="BackingPanel" Style="{StaticResource Panel}" Padding="10,8" Margin="0,8,0,0">
             <StackPanel>
                 <DockPanel>
-                    <Button x:Name="ImportTrack" Content="+ Track" DockPanel.Dock="Right" Click="AddTrack" FontSize="12" Padding="8,3" MinHeight="25"/>
-                    <TextBlock Text="BACKING TRACK" Style="{StaticResource Caption}"/>
+                    <Button x:Name="ImportTrack" Content="+ Track" DockPanel.Dock="Right" Click="AddTrack" FontSize="12" Padding="7,3" MinHeight="25"
+                            Visibility="{Binding IsChecked, ElementName=TrackToggle, Converter={StaticResource WhenOpen}}"/>
+                    <ToggleButton x:Name="TrackToggle" Style="{StaticResource SectionHeader}" AutomationProperties.Name="Backing track">
+                        <DockPanel>
+                            <TextBlock x:Name="TrackBadge" DockPanel.Dock="Right" Foreground="{StaticResource Mint}"/>
+                            <TextBlock Text="BACKING TRACK"/>
+                        </DockPanel>
+                    </ToggleButton>
                 </DockPanel>
-                <TextBlock x:Name="TrackTitle" Margin="0,9,0,2" FontWeight="SemiBold"/>
-                <TextBlock x:Name="TrackTime" Style="{StaticResource Caption}" Height="20" Margin="0,0,0,8"/>
-                <DockPanel><Button Content="■  Stop" Click="StopAudio" DockPanel.Dock="Right" Width="77" Margin="6,0,0,0"/><Button x:Name="Play" Content="▶   Play" Click="PlayAudio"/></DockPanel>
-                <DockPanel Margin="0,10,0,0"><TextBlock Text="Master" Foreground="{StaticResource Muted}"/><TextBlock x:Name="VolPct" TextAlignment="Right"/></DockPanel>
-                <Slider x:Name="Gain" Maximum="1" ValueChanged="Adjust" ToolTip="Backing volume on this PC. Scene levels are a percentage of this master."/>
+                <StackPanel Visibility="{Binding IsChecked, ElementName=TrackToggle, Converter={StaticResource WhenOpen}}">
+                    <TextBlock x:Name="TrackTitle" Margin="0,4,0,1" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="TrackTime" Style="{StaticResource Caption}" Height="18" Margin="0,0,0,5"/>
+                    <DockPanel><Button Content="■  Stop" Click="StopAudio" DockPanel.Dock="Right" Width="77" Margin="6,0,0,0"/><Button x:Name="Play" Content="▶   Play" Click="PlayAudio"/></DockPanel>
+                    <DockPanel Margin="0,6,0,0"><TextBlock Text="Master" Foreground="{StaticResource Muted}"/><TextBlock x:Name="VolPct" TextAlignment="Right"/></DockPanel>
+                    <Slider x:Name="Gain" Maximum="1" ValueChanged="Adjust" ToolTip="Backing volume on this PC. Scene levels are a percentage of this master."/>
+                </StackPanel>
             </StackPanel>
         </Border>
     </Grid>
-    <Grid Grid.Column="1" Margin="12,0">
+    <Grid x:Name="ConsoleCenter" Grid.Column="1" Margin="12,0">
         <Grid.RowDefinitions><RowDefinition Height="258"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <UniformGrid x:Name="DeckDisplays" Columns="2">
             <Border Style="{StaticResource Panel}" Padding="9,2,9,4" Margin="0,0,6,0">
@@ -134,9 +200,14 @@
                     <Button DockPanel.Dock="Right" x:Name="SongFx" Content="Song FX" Click="EditSongEffects" Visibility="{Binding Visibility, ElementName=OpenStock}" Padding="10,4" Margin="0,0,6,0" VerticalAlignment="Center"/>
                     <Button DockPanel.Dock="Right" x:Name="QuickDraw" Content="Draw" Click="DrawLive" Visibility="{Binding Visibility, ElementName=OpenStock}" Padding="10,4" Margin="0,0,6,0" VerticalAlignment="Center" Background="#24413D" Foreground="{StaticResource Mint}" ToolTip="Open the drawing pad for the live scene"/>
                     <Button DockPanel.Dock="Right" x:Name="EditScenes" Content="Edit scenes" Click="OpenSceneEditor" Visibility="{Binding Visibility, ElementName=OpenStock}" Style="{StaticResource Primary}" Padding="12,5" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="Draw, add particles or adjust audio and visuals across this song"/>
-                    <TextBlock DockPanel.Dock="Right" x:Name="BoardHint" MaxWidth="285" Margin="8,0,13,0" Style="{StaticResource Caption}"/>
-                    <TextBlock DockPanel.Dock="Left" x:Name="ClipCount" Style="{StaticResource Caption}" Margin="0,0,12,0"/>
-                    <TextBlock x:Name="SelectedName" FontSize="18" FontWeight="SemiBold"/>
+                    <Button DockPanel.Dock="Right" x:Name="AutoplayButton" Content="Autoplay" Click="EditAutoplay" Visibility="{Binding Visibility, ElementName=OpenStock}" Padding="9,4" Margin="0,0,6,0" VerticalAlignment="Center" ToolTip="Choose how long each scene in this song plays"/>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,5,0">
+                        <TextBlock x:Name="SelectedName" FontSize="16" FontWeight="SemiBold"/>
+                        <DockPanel>
+                            <TextBlock x:Name="ClipCount" Style="{StaticResource Caption}" Margin="0,0,8,0"/>
+                            <TextBlock x:Name="BoardHint" Style="{StaticResource Caption}"/>
+                        </DockPanel>
+                    </StackPanel>
                 </DockPanel>
                 <Grid x:Name="ClipZone" Background="Transparent" ClipToBounds="True" PreviewMouseWheel="BoardWheel"
                       PreviewMouseMove="BoardMove" PreviewMouseLeftButtonUp="BoardUp" LostMouseCapture="BoardLost">
@@ -160,6 +231,59 @@
             </DockPanel>
         </Border>
     </Grid>
+    <Border Grid.Column="1" x:Name="BankGallery" Style="{StaticResource Panel}" Margin="12,0" Padding="10,6" Visibility="Collapsed">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Height="44" Margin="4,0,4,0">
+                <StackPanel Width="105" VerticalAlignment="Center">
+                    <TextBlock Text="Clip Bank" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="BankCount" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Mint}"/>
+                </StackPanel>
+                <Button DockPanel.Dock="Right" Content="Back to console" Click="BackFromBank" VerticalAlignment="Center" Padding="9,4" Margin="8,0,0,0"/>
+                <Button DockPanel.Dock="Right" x:Name="BankAdd" Content="Add to song…" Click="AddBankSelection" VerticalAlignment="Center" Padding="9,4" Margin="10,0,0,0" Background="#24413D" Foreground="{StaticResource Mint}" IsEnabled="False" ToolTip="Add the selected clips to a song without duplicates"/>
+                <CheckBox DockPanel.Dock="Right" x:Name="BankAll" Content="Select all" Margin="12,0,0,0" Foreground="WhiteSmoke" VerticalAlignment="Center" VerticalContentAlignment="Center" Checked="BankAllChanged" Unchecked="BankAllChanged" ToolTip="Select every matching clip, including results below the visible rows"/>
+                <Grid VerticalAlignment="Center" Height="32">
+                    <TextBox x:Name="BankSearch" AutomationProperties.Name="Search clips and songs" Padding="10,4,37,4"
+                             VerticalContentAlignment="Center" TextChanged="SearchBank" MaxLength="120"/>
+                    <TextBlock x:Name="BankPrompt" Text="Search clips, songs or files" Foreground="{StaticResource Muted}" Margin="11,0,0,0" IsHitTestVisible="False"/>
+                    <Button x:Name="ClearBankSearch" AutomationProperties.Name="Clear search" Content="✕" Background="Transparent" Click="ClearBank"
+                            HorizontalAlignment="Right" Padding="8,0" Width="33" Visibility="Collapsed"/>
+                </Grid>
+            </DockPanel>
+            <Grid DockPanel.Dock="Bottom" Height="24" Margin="5,0">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <DockPanel Margin="0,0,10,0">
+                    <TextBlock Text="{Binding Text, ElementName=LiveLabel}" Foreground="{StaticResource Mint}" FontWeight="Bold" FontSize="12" Margin="0,0,7,0"/>
+                    <TextBlock Text="{Binding Text, ElementName=LiveName}" FontSize="13"/>
+                </DockPanel>
+                <DockPanel Grid.Column="1" Margin="0,0,10,0">
+                    <TextBlock Text="NEXT" Foreground="{StaticResource Gold}" FontWeight="Bold" FontSize="12" Margin="0,0,7,0"/>
+                    <TextBlock Text="{Binding Text, ElementName=NextName}" FontSize="13"/>
+                </DockPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox x:Name="ShowOnly" Foreground="{StaticResource Muted}" FontSize="13" Content="This show only" Click="BankOptions" Margin="0,0,16,0"/>
+                    <CheckBox x:Name="Squares" Foreground="{StaticResource Muted}" FontSize="13" Content="Square tiles" Click="BankOptions"/>
+                </StackPanel>
+            </Grid>
+            <Grid>
+                <ScrollViewer x:Name="BankScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                              CanContentScroll="False" ScrollChanged="BankScrolled" PreviewMouseWheel="BankWheel">
+                    <Canvas x:Name="BankTiles" VerticalAlignment="Top" Background="Transparent"/>
+                </ScrollViewer>
+                <TextBlock x:Name="BankEmpty" Foreground="{StaticResource Muted}" FontSize="16" HorizontalAlignment="Center" TextAlignment="Center" IsHitTestVisible="False"/>
+                <Border x:Name="HoverPanel" Width="348" Padding="5" Background="{StaticResource Ink}" BorderBrush="{StaticResource Mint}"
+                        BorderThickness="1" CornerRadius="8" IsHitTestVisible="False" Visibility="Collapsed" VerticalAlignment="Center">
+                    <StackPanel>
+                        <Grid Height="189">
+                            <TextBlock x:Name="HoverHint" Text="Loading…" Foreground="{StaticResource Muted}" HorizontalAlignment="Center"/>
+                            <local:Surface x:Name="HoverSurface" Visibility="Collapsed" AutomationProperties.Name="Private hover preview"/>
+                        </Grid>
+                        <TextBlock x:Name="HoverTitle" Margin="6,6,6,0" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="HoverSong" Margin="6,2,6,4" Style="{StaticResource Caption}"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </DockPanel>
+    </Border>
     <Grid Grid.Column="2" x:Name="TransportTools">
         <Grid.RowDefinitions><RowDefinition Height="194"/><RowDefinition Height="206"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <Border x:Name="CuePanel" Style="{StaticResource Panel}" Padding="13,12,13,8">
@@ -229,19 +353,20 @@
                         <ComboBox x:Name="PadMode" FontSize="13" AutomationProperties.Name="Drawing mode" SelectionChanged="PadBrushChanged"/>
                     </StackPanel>
                 </Grid>
-                <UniformGrid x:Name="PadColors" Columns="5" Height="54" Margin="-2,7,-2,5"/>
+                <UniformGrid x:Name="PadColors" Columns="5" Height="48" Margin="-2,4,-2,2"/>
+                <local:HexButton x:Name="PadHex" Margin="0,0,0,2"/>
                 <DockPanel x:Name="PadFadeRow" Height="26">
                     <TextBlock Text="Fade" Width="36" FontSize="13"/>
                     <TextBlock x:Name="PadTime" Text="2.4 s" Width="43" TextAlignment="Right" FontSize="13" DockPanel.Dock="Right"/>
                     <Slider x:Name="PadFade" AutomationProperties.Name="Fade time in seconds" Minimum=".3" Maximum="5" TickFrequency=".1" IsSnapToTickEnabled="True" Value="2.4"/>
                 </DockPanel>
                 <TextBlock x:Name="PadModeHelp" Visibility="Collapsed" Height="26" FontSize="12" Foreground="{StaticResource Muted}"/>
-                <UniformGrid Columns="3" Margin="-2,9,-2,0">
+                <UniformGrid Columns="3" Margin="-2,4,-2,0">
                     <Button x:Name="PadUndo" Content="Undo" Click="UndoPad" Padding="4" FontSize="13" Margin="2,0"/>
                     <Button x:Name="PadRedo" Content="Redo" Click="RedoPad" Padding="4" FontSize="13" Margin="2,0"/>
                     <Button x:Name="PadClear" Content="Clear" Click="ClearPad" Padding="4" FontSize="13" Margin="2,0"/>
                 </UniformGrid>
-                <UniformGrid Columns="2" Margin="-2,12,-2,0">
+                <UniformGrid Columns="2" Margin="-2,6,-2,0">
                     <Button Content="Next cue" Click="Advance" IsEnabled="{Binding IsEnabled, ElementName=Go}" Padding="3" Margin="2,0" FontSize="13" Height="36" ToolTip="Close the pad and advance to the next cue"/>
                     <Button x:Name="PadBlack" Content="Blackout" Click="Blackout" Padding="3" Margin="2,0" FontSize="13" Height="36" Background="#3C2934" Foreground="{StaticResource Red}"/>
                 </UniformGrid>

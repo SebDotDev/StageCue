@@ -23,7 +23,7 @@ public sealed partial class ReactionEditor
     Transport? stage;
     Scene? broadcasting;
     Clip? markedLive;
-    bool drawingMode, layersMode;
+    bool drawingMode, layersMode, visitedDrawing;
     TextBlock sceneTitle = null!, privacy = null!, footer = null!;
     Button audioTab = null!, drawTab = null!, applyEdits = null!, broadcast = null!, dark = null!;
     DockPanel drawingPanel = null!;
@@ -91,7 +91,13 @@ public sealed partial class ReactionEditor
         SelectScene(initial);
         Tab(draw, layers);
         Loaded += (_, _) => sceneRows[initial].Button.BringIntoView();
-        Closed += (_, _) => { StopCamera(); StopLive(); canvas.Release(); };
+        var desk = Owner as Desk;
+        Closed += (_, _) =>
+        {
+            StopCamera(); StopLive(); canvas.Release();
+            if (visitedDrawing && desk != null)
+                desk.RememberBrush(new(nextBrush ?? BrushStroke([]), mode, lifetime.Value));
+        };
         Deactivated += (_, _) => { StopCamera(); EndStroke(); active?.Drawing.Trail.Clear(); };
         PreviewKeyDown += (_, e) =>
         {
@@ -142,7 +148,7 @@ public sealed partial class ReactionEditor
             if (erasing) ChooseTool(tool);
             DiscoverCameras();
         }
-        drawingMode = draw; layersMode = layers;
+        drawingMode = draw; layersMode = layers; visitedDrawing |= draw;
         effectPanel.Visibility = reset.Visibility = draw || layers ? Visibility.Collapsed : Visibility.Visible;
         drawingPanel.Visibility = draw ? Visibility.Visible : Visibility.Collapsed;
         layerPanel.Visibility = layers ? Visibility.Visible : Visibility.Collapsed;

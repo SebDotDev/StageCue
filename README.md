@@ -1,6 +1,6 @@
 # StageCue
 
-**Live video cues for Windows x64 · Version 0.4.2**
+**Live video cues for Windows x64 · Version 0.4.3**
 
 **[Download StageCue for Windows x64](https://github.com/SebDotDev/StageCue/releases/latest/download/StageCue-Setup-x64.exe)** · [Release notes and SHA-256](https://github.com/SebDotDev/StageCue/releases/latest)
 
@@ -9,6 +9,15 @@ Run **StageCue-Setup-x64.exe** to install for your Windows account. Setup adds d
 StageCue lets one operator run concert visuals from a laptop. Pick a song, see its clips in running order, and take a video live with a click, a key or a MIDI pad. The console shows **Live** and **Next** side by side. A separate projector window shows only the mixed picture.
 
 ![StageCue console with Ion Bloom live, Tidal Ring ready and eight numbered clips in First Light](docs/images/console.png)
+
+## Open your downloaded clips
+
+1. Download the **[Windows installer](https://github.com/SebDotDev/StageCue/releases/latest/download/StageCue-Setup-x64.exe)** and run it once. If you're updating, close StageCue first. GitHub's **Code → Download ZIP** contains the source code.
+2. In StageCue choose **File → Open ZIP…**. Pick a zipped show, a clip bank, or a ZIP of videos and images. You can select several with **Ctrl**. StageCue extracts the media automatically. A show opens in rehearsal. A bank adds clips without switching your show.
+3. Open **Clip Bank** and search if needed. **Select all → Add to song…** includes all matching clips, even those below the visible rows. Choose the destination and check the count before adding. Duplicate files and unavailable clips are skipped.
+4. Select a song and click **Autoplay** beside **Edit scenes**. Enter 1–3,600 seconds per scene and choose whether to repeat the song or hold its final scene. **Start autoplay** plays now. **Enable on cue** arms a different song for later. Save with **Ctrl+S**.
+
+Use **File → Imported shows** to reopen a local copy even after the ZIP is gone. Opening the same archive again keeps your saved edits. StageCue stores the working folders in `%LOCALAPPDATA%\StageCue\Imports` and keeps the original ZIP untouched. To transfer an edited show, use **Save copy** and zip the whole resulting folder, including `show.json` and `Media`. Each ZIP supports one show, up to 10,000 entries and 32 GiB of extracted media.
 
 ## Run from source
 
@@ -28,7 +37,13 @@ dotnet run --project .\StageCue\StageCue.csproj -c Release --no-restore
 
 Try this first. Click **Equinox** to see its two clips while **Ion Bloom** keeps playing. Click **Solar Drift** to crossfade to it. Press **B**, choose another clip under black, then press **B** again to reveal it.
 
-Open **File** for **New show**, **Open show**, **Save**, **Save copy** and **Load demo**. Open **Setup** for **Key & MIDI mapper** and **Audio & screens**. **Project** stays on the top bar.
+Click any heading on the left to expand or collapse it. Each show opens with **Setlist** expanded and **Clip Bank** and **Backing Track** folded. Collapse Setlist to bring the other headings up to the top.
+
+Open **Clip Bank** to browse the current show, your other installed collections and the demo. Use **Clip Library** to import more media.
+
+**Auto 12s** overrides individual song timers and repeats the whole setlist. Uncheck it to return to the song settings. Blackout pauses the timer. To stop a song's timer, choose **Autoplay → Turn off**.
+
+Open **File** for **New show**, **Open show**, **Open ZIP**, **Imported shows**, **Save**, **Save copy** and **Load demo**. Open **Setup** for **Key & MIDI mapper** and **Audio & screens**. **Project** stays on the top bar.
 
 | Demo control | What happens |
 | --- | --- |
@@ -67,7 +82,7 @@ Click **Layers** on a thumbnail. Every layer has an opacity slider and a percent
 
 ![Independent opacity controls for the videos, drawing, effects and base](docs/images/layers.png)
 
-Pick a clip below the preview and click **+ Add layer**, or select one or more files with **+ From file**. A scene can hold three videos or images above its base. Open **More controls** to remove, reorder, resize, position, blend or loop media. **Picture FX** affects the layers below it. Move a transparent logo above Picture FX to keep it sharp while the background pulses.
+Pick a clip below the preview and click **+ Add layer**, or select one or more files with **+ From file**. A scene can hold three videos or images above its base. Click **Remove** on the added layer’s row to remove it from the scene. The source file stays in place. Removing the last overlay restores a fully hidden base. Open **More controls** to reorder, resize, position, blend or loop media. **Picture FX** affects the layers below it. Move a transparent logo above Picture FX to keep it sharp while the background pulses.
 
 Under **More controls**, **+ Drawing** appends another scene's paths in one undo step. **Copy picture FX** replaces the picture settings. Both preserve the scene’s audio levels and particle reaction. Click **Apply changes** and save. Opacity changes alone take effect without restarting playback. Take a live scene again after changing the stack. Rehearse on the show laptop because each video uses a decoder.
 
@@ -89,7 +104,9 @@ Click **Draw** in the **Live** header or beside **Song FX**. Drag across the bla
 
 **Ink** and **Dust** spread around your gesture, then drift in changing currents. Increase **Spread** for wider, looser movement. Raise **Closeness** to bring it back toward your path. **Neon** follows your hand exactly. The black-and-white ring marks the brush position on the operator display only.
 
-Each tile also has a **Draw** button. The live tile draws on air. Other tiles open a **Private** pad in **Keep** mode. **Take live** switches to that scene with its kept paths. Click **File → Save** to store kept paths with the show. **Done** restores Next.
+Click **Hex** beside the swatches to type or paste a color such as `#FFDC45` or `FC3`. Check the preview, then press Enter or click **Apply**. **Opacity** ranges from 0% (invisible) to 100%. It changes the brush for new strokes. To adjust an existing path, use **Edit stroke** in the scene editor.
+
+Draw and the scene editor share the last brush, color, mode, fade time and sliders on this PC. Closing the pad or editor remembers these settings across restarts. Each tile also has a **Draw** button. The live tile draws on air. Other tiles open a **Private** pad. Use **Keep** to save paths there. **Take live** switches to that scene with its kept paths. Click **File → Save** to store kept paths with the show. **Done** restores Next.
 
 **Neon** is a solid line. Use **Size** to set its width. Switch to **Ink** or **Dust** to see the particle controls, including **Density** and **Closeness**.
 
@@ -106,7 +123,7 @@ Select a song and click **Edit scenes** above the grid. The numbered list on the
 3. Use **Erase stroke** and click near a path to remove it. Choose a brush to resume painting. **Undo** and **Redo** work per scene, including after **Clear**. Their shortcuts are **Ctrl+Z** and **Ctrl+Y**.
 4. Edit more scenes, then click **Apply changes** to keep all drafts or **Cancel** to discard them. Applying updates any live scene immediately. Press **Ctrl+S** on the console to save the show. Painted paths stay with the scene and animate each time it plays.
 
-**Density** changes the particle count. **Closeness** pulls more particles toward the path as you raise it. **Spread** sets their outer reach. For a bright trail with a few sparks flying farther out, try 1.5× density, 2× closeness and 1× spread. **Size** changes the width of the marks. **Speed** sets the animation rate. **Reset** returns all five sliders to 1×. The renderer caps particle counts in busy scenes. Lower density first if your laptop struggles.
+**Density** changes the particle count. **Closeness** pulls more particles toward the path as you raise it. **Spread** sets their outer reach. For a bright trail with a few sparks flying farther out, try 1.5× density, 2× closeness and 1× spread. **Size** changes the width of the marks. **Speed** sets the animation rate. **Reset** returns opacity to 100% and the other sliders to 1×. The renderer caps particle counts in busy scenes. Lower density first if your laptop struggles.
 
 **To draw during a performance**, select the scene marked **LIVE** and click **Draw live**. The current drawing draft, new strokes and edits appear on the program output. Hover stays private. **Stop live**, changing tabs or selecting another scene returns the output to the previously applied drawing. **Blackout** controls the actual output even in private preview. The editor pauses mapped triggers while open.
 
@@ -146,6 +163,18 @@ Each row follows its parent until you change it. A mint **Edit** button marks a 
 - **Picture** sets glow, brightness and scanlines. **React to audio** adds glow, brightness, zoom, hue shift, RGB split and ripple. Each effect has a band and amount. Set the amount to zero to disable it. Lower **Release** for a faster decay. **Classic** restores the original reaction settings. The **Audio reaction** master and **Toggle audio reaction** binding can bypass all reactions together.
 
 ## Find and preview clips
+
+### Browse the current show
+
+Expand **Clip Bank** on the left. Search by clip, song or filename, with or without accents. **Square tiles** fits six thumbnails across. **This show only** filters out external sources. Hover over any clip for a larger private preview. Move away to close it.
+
+Right-click a thumbnail and choose a song to append a cue. Repeat for another song to share the media with independent clip settings. Press **Ctrl+S** to save. The bank loads the optional **StageCue Bank** folder beside the program folder. Assigning an external clip copies its media into the open show.
+
+Click to pin the private preview. For clips in the current show, **Show in song** returns to that clip's position without changing playback. **Take live** switches to the previewed clip using the current transition.
+
+![Clip Bank with square tiles and a private hover preview of Tidal Ring](docs/images/clip-bank.png)
+
+### Import clips
 
 Open **Clip Library** beside **+ Clips**. Click a result to watch a silent preview on the console. The current mix and backing continue while grid takes and mapped triggers are paused. **Blackout** stays available.
 

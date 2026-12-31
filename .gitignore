@@ -46,6 +46,7 @@ appsettings.*.local.json
 devices.json
 
 # Personal shows, imported media and generated diagnostic files
+/Transfer/
 [Ss]hows/
 show.json
 !/Demo/show.json

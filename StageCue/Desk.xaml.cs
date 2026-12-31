@@ -34,7 +34,7 @@ public partial class Desk : Window
         var layout = Layout.Read(); desk = layout.Find(local.Operator) ?? layout.Screens.First();
         InitializeComponent(); InitLibrary(); InitPad();
         thumbnails = new(Dispatcher, PreviewReady);
-        Deactivated += (_, _) => { CancelResult(); CancelPointer(); LiftPad(); padDraft?.Trail.Clear(); };
+        Deactivated += (_, _) => { CancelResult(); CancelPointer(); StopHover(); LiftPad(); padDraft?.Trail.Clear(); };
         if (smoke)
         {
             ShowActivated = false; ShowInTaskbar = false;
@@ -61,7 +61,7 @@ public partial class Desk : Window
         Closed += (_, _) =>
         {
             closed = true; timer.Stop(); ClosePad(); StopProjection(); ShutdownLibrary(); SilentSurface.Release(); stock?.Dispose();
-            thumbnails.Dispose(); inputs.Dispose(); audio.Dispose(); transport?.Dispose();
+            StopHover(); ReleaseBankPreview(); thumbnails.Dispose(); inputs.Dispose(); audio.Dispose(); transport?.Dispose();
             ProgramView.Release(); NextView.Release(); mixer.Dispose();
             if (!smoke) try { local.Save(); } catch { }
         };
@@ -196,6 +196,25 @@ public partial class Desk : Window
         }
         if (e.Key == Key.Escape && heldResult != null) { e.Handled = true; CancelResult(); return; }
         if (e.Key == Key.Escape && pressed != null) { e.Handled = true; CancelPointer(); return; }
+        if (bankOpen && e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control && !BankSearch.IsKeyboardFocusWithin)
+        {
+            e.Handled = true;
+            if (BankAll.IsEnabled) BankAll.IsChecked = true;
+            return;
+        }
+        if (bankOpen && e.Key == Key.Escape && projector == null)
+        {
+            e.Handled = true;
+            if (BankSearch.Text.Length > 0) BankSearch.Clear();
+            else BankToggle.IsChecked = false;
+            return;
+        }
+        if (bankOpen && BankSearch.IsKeyboardFocusWithin && e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            Keyboard.ClearFocus(); Focus();
+            return;
+        }
         if (padClip != null && Keyboard.Modifiers == ModifierKeys.Control && e.Key is Key.Z or Key.Y)
         {
             e.Handled = true;
@@ -239,6 +258,7 @@ public partial class Desk : Window
                     break;
                 case Command.Stop: audio.Stop(); break;
                 case Command.ToggleReactive: Reactive.IsChecked = !show.Reactive; React(this, new()); break;
+                case Command.Next: Cue(transport.NextCue); break;
                 default: Cue(show.Resolve(m, transport.Live?.Clip)); break;
             }
         });
@@ -249,7 +269,37 @@ public partial class Desk : Window
         if (c != null) ClosePad();
         transport.Request(c, Now);
     }
-    void Advance(object s, RoutedEventArgs e) => Cue(show.Next(transport.Live?.Clip));
+    void Advance(object s, RoutedEventArgs e) => Cue(transport.NextCue);
+    double autoAt;
+    Clip? timedClip;
+    void AutoChanged(object sender, RoutedEventArgs e)
+    {
+        if (transport == null) return;
+        transport.RepeatSet = AutoRun.IsChecked == true;
+        if (!transport.Waiting && !transport.Mixing) transport.Refresh();
+        autoAt = Now + Interval;
+        timedClip = transport.Live?.Clip;
+        if (AutoRun.IsChecked == true && timedClip == null && !transport.Waiting && !transport.Mixing)
+            Cue(show.Cues.FirstOrDefault());
+        Status(transport.RepeatSet ? "Auto • next clip every 12 seconds • repeat all" :
+            transport.Live?.Song?.Autoplay == true ? $"Song autoplay • every {Interval}s" : "Manual cues");
+    }
+    int Interval => transport.RepeatSet ? 12 : transport.Live?.Song?.AutoplaySeconds ?? 12;
+    void RunSet(double now)
+    {
+        var song = transport.Live?.Song;
+        if (!transport.RepeatSet && song?.Autoplay != true) { timedClip = null; return; }
+        if (timedClip != transport.Live?.Clip || busy || editing || transport.Black || padClip != null || library || pressed != null || fileHover)
+        {
+            timedClip = transport.Live?.Clip;
+            autoAt = now + Interval;
+            return;
+        }
+        if (now < autoAt || transport.Mixing || transport.Waiting) return;
+        autoAt = now + Interval;
+        var cue = transport.RepeatSet ? transport.NextCue : timedClip == null ? null : song?.AutoNext(timedClip);
+        if (cue != null && cue != timedClip) Cue(cue);
+    }
     void Blackout(object s, RoutedEventArgs e) => transport.ToggleBlack(Now);
     void SelectFade(object sender, RoutedEventArgs e)
     {
@@ -311,7 +361,7 @@ public partial class Desk : Window
             if (audio.Error is string err) { audio.Error = null; Status("Audio • " + err); if (audio.Capturing) audio.Disconnect(); }
             double dt = now - lastTick; lastTick = now;
             var input = audio.Levels(local.AnalyzeMixer);
-            transport.Step(now, input, dt); AutoScroll(now);
+            transport.Step(now, input, dt); AutoScroll(now); RunSet(now);
             pulse = transport.Live?.Pulse ?? pulse.Follow(input, show.Sensitivity, show.Effects.ReleaseMs, dt);
             audio.Gain = OutputGain(backingSong);
             if (projector != null)
@@ -320,6 +370,7 @@ public partial class Desk : Window
                 else transport.Draw(projector.Screen);
             }
             if (library) LibraryTick(now);
+            else if (bankOpen) BankTick(now, dt);
             else
             {
                 transport.Draw(ProgramView);
@@ -357,7 +408,7 @@ public partial class Desk : Window
         NextSong.Text = next?.Song?.Name ?? "";
         ReadyText.Text = next == null ? "" : next.Error != null ? "UNAVAILABLE" : transport.Mixing ? $"MIX   {transport.Blend:P0}" : next.Ready ? "●   READY" : "LOADING";
         ReadyText.ToolTip = next?.Error; ReadyText.Foreground = BrushOf(next?.Error != null ? "Red" : "Gold");
-        Go.IsEnabled = !busy && !transport.Mixing && show.Next(live?.Clip) != null;
+        Go.IsEnabled = !busy && !transport.Mixing && transport.NextCue != null;
         LiveDraw.IsEnabled = QuickDraw.IsEnabled = live is { Ready: true } && !transport.Mixing && !transport.Waiting;
         PadBlack.Content = transport.Black ? "Restore" : "Blackout";
         Dark.Content = transport.Black ? "Restore visuals" : "Blackout";
@@ -367,6 +418,10 @@ public partial class Desk : Window
         if (next?.Clip != null) foreach (var tile in tiles.Values) if (tile.Clip == next.Clip) SetMarker(tile);
         AudioSource.Text = local.AnalyzeMixer ? audio.Capturing ? "●   MIXER   /   ANALYSIS ONLY" : "MIXER OFF   /   Enable in settings" : "BACKING TRACK   /   FFT";
         Play.Content = audio.State switch { PlaybackState.Playing => "Ⅱ   Pause", PlaybackState.Paused => "▶   Resume", _ => "▶   Play" };
+        TrackBadge.Text = TrackToggle.IsChecked == true ? "" : audio.State switch
+        {
+            PlaybackState.Playing => "▶  Playing", PlaybackState.Paused => "Ⅱ  Paused", _ => ""
+        };
         TrackTime.Text = audio.State == PlaybackState.Stopped ? selected?.Name ?? "" : audio.Time;
         string? path = audio.State == PlaybackState.Stopped ? selected?.Track : audio.PlayingFile;
         TrackTitle.Text = path == null ? "No track for selected song" : Path.GetFileName(path);

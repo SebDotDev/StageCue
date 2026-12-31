@@ -142,7 +142,13 @@ public sealed partial class ReactionEditor
         redraw = true;
         RefreshRows();
     }
-    void OpacityRow(FrameworkElement label, string title, float value, Action<float> update)
+    void RemoveLayer(int position)
+    {
+        StackClip.RemoveLayer(position);
+        selected = Math.Min(position, Layers.Count + 1);
+        ReloadLayers();
+    }
+    void OpacityRow(FrameworkElement label, string title, float value, Action<float> update, int? mediaPosition = null)
     {
         var amount = Text($"{value:P0}", 47);
         amount.TextAlignment = TextAlignment.Right;
@@ -161,7 +167,18 @@ public sealed partial class ReactionEditor
         {
             amount.Foreground = ColorOf("Mint"); amount.FontWeight = FontWeights.SemiBold;
             var name = new TextBlock { Text = title, ToolTip = title, FontSize = 14, FontWeight = FontWeights.SemiBold };
-            var row = new DockPanel { Children = { amount, name } };
+            var row = new DockPanel();
+            if (mediaPosition is int position)
+            {
+                var remove = Btn("Remove", () => RemoveLayer(position));
+                remove.MinHeight = 22; remove.FontSize = 12; remove.Padding = new(8, 2, 8, 2);
+                remove.Margin = new(9, 0, 0, 0); remove.Foreground = ColorOf("Red");
+                remove.ToolTip = $"Remove {title} from this scene. The source file stays in place.";
+                System.Windows.Automation.AutomationProperties.SetName(remove, "Remove layer " + title);
+                DockPanel.SetDock(remove, Dock.Right);
+                row.Children.Add(remove);
+            }
+            row.Children.Add(amount); row.Children.Add(name);
             var card = new StackPanel { Children = { row, slider } };
             layerRows.Children.Add(new Border { Background = ColorOf("Line"), Padding = new(12, 8, 12, 4),
                 CornerRadius = new(7), Margin = new(0, 7, 0, 0), Child = card });
@@ -236,7 +253,7 @@ public sealed partial class ReactionEditor
             button.Padding = new(10, 4, 10, 4);
             button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             if (selected == i) { button.Background = ColorOf("Mint"); button.Foreground = ColorOf("Ink"); }
-            OpacityRow(button, title, level, change);
+            OpacityRow(button, title, level, change, i == order.Paint || i == order.Fx ? null : i);
         }
         var bottom = Text("BASE     /     " + StackClip.Name, double.NaN);
         bottom.Margin = new(10, 0, 0, 0);
@@ -249,13 +266,7 @@ public sealed partial class ReactionEditor
         var layer = paint || fx ? null : Layers[order.MediaIndex(selected)];
         var up = Btn("Move up", () => Move(1)); up.IsEnabled = selected < Layers.Count + 1;
         var down = Btn("Move down", () => Move(-1)); down.IsEnabled = selected > 0;
-        var edit = layer == null ? Btn(paint ? "Draw & particles" : "Audio & FX", () => Tab(paint)) : Btn("Remove", () =>
-        {
-            Layers.RemoveAt(order.MediaIndex(selected));
-            StackClip.Layout = order.RemoveMedia(selected);
-            selected = Math.Min(selected, Layers.Count + 1);
-            ReloadLayers();
-        });
+        var edit = layer == null ? Btn(paint ? "Draw & particles" : "Audio & FX", () => Tab(paint)) : Btn("Remove", () => RemoveLayer(selected));
         controls.Children.Add(new WrapPanel { Children = { up, down, edit } });
         if (!fx)
         {

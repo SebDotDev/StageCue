@@ -29,6 +29,7 @@ public partial class Desk
         numberFill = Paint("#DF0B0F18"), hoverFill = Paint("#324052");
     void Browse(Song song)
     {
+        if (bankOpen) BankToggle.IsChecked = false;
         if (selected == song) return;
         ClosePad();
         selected = song;
@@ -44,6 +45,8 @@ public partial class Desk
             ClipScroll.ScrollToVerticalOffset(selected == null ? 0 : scrollBySong.GetValueOrDefault(selected.Id));
         }
         Setlist.Children.Clear(); songMarks.Clear();
+        SetTotal.Text = show.Songs.Count.ToString();
+        BankTotal.Text = (show.Songs.Sum(song => song.Clips.Count) + extraClips.Count).ToString();
         SelectedName.Text = selected?.Name ?? "Select a song"; SelectedName.ToolTip = selected?.Name;
         ImportClips.IsEnabled = ImportTrack.IsEnabled = selected != null;
         SongFx.IsEnabled = selected != null;
@@ -54,6 +57,10 @@ public partial class Desk
         ImportTrack.ToolTip = selected == null ? null : "Set backing for " + selected.Name + " • map Start backing in Key & MIDI mapper";
         int n = selected?.Clips.Count ?? 0;
         EditScenes.IsEnabled = n > 0;
+        AutoplayButton.IsEnabled = selected != null;
+        AutoplayButton.Content = selected?.Autoplay == true ? $"Autoplay {selected.AutoplaySeconds}s" : "Autoplay";
+        AutoplayButton.Foreground = selected?.Autoplay == true ? BrushOf("Mint") : Brushes.WhiteSmoke;
+        AutoplayButton.Background = selected?.Autoplay == true ? selectedFill : BrushOf("Line");
         ClipCount.Text = $"{n:00}  {(n == 1 ? "CLIP" : "CLIPS")}";
         EmptyText.Text = selected == null ? "Add a song to start a setlist" : n == 0 ? "Drop videos or images here\nor choose + Clips" : "";
         int si = 0;
@@ -78,7 +85,8 @@ public partial class Desk
             songMarks.Add(song, tag); DockPanel.SetDock(tag, Dock.Right); info.Children.Add(tag);
             info.Children.Add(new TextBlock
             {
-                Text = $"{song.Clips.Count} {(song.Clips.Count == 1 ? "clip" : "clips")}" + (missing ? "   !" : song.Track != null ? "   ♫" : ""),
+                Text = $"{song.Clips.Count} {(song.Clips.Count == 1 ? "clip" : "clips")}" + (missing ? "   !" : song.Track != null ? "   ♫" : "") +
+                    (song.Autoplay ? $"   ▶ {song.AutoplaySeconds}s" : ""),
                 Foreground = BrushOf(missing ? "Red" : "Muted"),
                 FontSize = 12,
                 FontWeight = FontWeights.Normal
@@ -90,6 +98,7 @@ public partial class Desk
         }
         tiles.Clear(); Tiles.Children.Clear(); Tiles.Height = Math.Ceiling(n / (double)Columns) * SlotHeight;
         FillVisible(); Markers(); RefreshActions();
+        if (bankOpen) RefreshBank(false);
     }
 
     void Reveal(int index)
@@ -99,12 +108,16 @@ public partial class Desk
         else if (y + SlotHeight > ClipScroll.VerticalOffset + ClipScroll.ViewportHeight)
             ClipScroll.ScrollToVerticalOffset(y + SlotHeight - ClipScroll.ViewportHeight);
     }
+    static (int First, int End) VisibleSlots(ScrollViewer scroll, int count, int columns = Columns)
+    {
+        int first = Math.Max(0, (int)(scroll.VerticalOffset / SlotHeight) - 1) * columns;
+        double bottom = scroll.VerticalOffset + Math.Max(252, scroll.ViewportHeight);
+        return (first, Math.Min(count, ((int)Math.Ceiling(bottom / SlotHeight) + 1) * columns));
+    }
     void FillVisible()
     {
-        if (closed || thumbnails == null) return;
-        int n = selected?.Clips.Count ?? 0;
-        int top = Math.Max(0, (int)(ClipScroll.VerticalOffset / SlotHeight) - 1) * Columns;
-        int end = Math.Min(n, ((int)Math.Ceiling((ClipScroll.VerticalOffset + Math.Max(252, ClipScroll.ViewportHeight)) / SlotHeight) + 1) * Columns);
+        if (closed || thumbnails == null || bankOpen) return;
+        var (top, end) = VisibleSlots(ClipScroll, selected?.Clips.Count ?? 0);
         foreach (int i in tiles.Keys.Where(i => i < top || i >= end).ToArray())
         {
             Tiles.Children.Remove(tiles[i].Frame); tiles.Remove(i);
@@ -235,6 +248,14 @@ public partial class Desk
     void PreviewReady(string path, Thumbnails.Preview result)
     {
         if (closed) return;
+        foreach (var card in bankCards.Values.Where(c => StringComparer.OrdinalIgnoreCase.Equals(c.Path, path)))
+        {
+            card.Pending = false;
+            card.Missing = result.Problem == "Missing file";
+            card.Still.Source = result.Frame;
+            card.Placeholder.Text = result.Problem ?? "";
+            MarkBankCard(card);
+        }
         foreach (var t in tiles.Values.Where(t => t.Path == path))
         {
             t.Still.Source = result.Frame;
@@ -253,6 +274,7 @@ public partial class Desk
             mark.Foreground = BrushOf(live == song ? "Mint" : "Gold");
         }
         foreach (var t in tiles.Values) SetMarker(t);
+        foreach (var card in bankCards.Values) MarkBankCard(card);
     }
     void SetMarker(Tile t)
     {

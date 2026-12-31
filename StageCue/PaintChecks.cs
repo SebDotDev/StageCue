@@ -73,8 +73,25 @@ internal static class PaintChecks
         check(fade.Samples.All(s => (s.To - s.From).Length() < .012), "separate fingers and tracking gaps never draw a connecting line");
         var legacy = System.Text.Json.JsonSerializer.Deserialize<PaintStroke>(
             """{"Tool":"Stars","Points":[{"X":0.5,"Y":0.5}]}""", Show.Json)!;
-        check(legacy is { Density: 1, Closeness: 1 } && ParticleRenderer.ParticleCount(legacy, 1024) == 47,
+        check(legacy is { Density: 1, Closeness: 1, Opacity: 1 } && ParticleRenderer.ParticleCount(legacy, 1024) == 47,
             "older strokes retain their original particle count and distribution");
+        check(!PaintStroke.Valid([legacy with { Opacity = -.01f }]) && !PaintStroke.Valid([legacy with { Opacity = 1.01f }]),
+            "invalid stroke opacity is rejected");
+        check(HexButton.TryHex(" #aBc ", out int shortRgb) && shortRgb == 0xAABBCC &&
+            HexButton.TryHex("00fe42", out int rgb) && rgb == 0x00FE42 && HexButton.TryHex("#000000", out int blackRgb) && blackRgb == 0 &&
+            !HexButton.TryHex("1234", out _) && !HexButton.TryHex("#QWERTY", out _) && !HexButton.TryHex("##fff", out _),
+            "custom colors support short and full hex, optional # and solid black");
+        var brushPath = Path.Combine(scratch, "brush.json");
+        var preset = new BrushPreset(ink with { Opacity = .43f, Density = 2, Closeness = 3, Size = 2.5f, Speed = .25f, Spread = 2.45f },
+            BrushMode.Follow, 3.1);
+        preset.Save(brushPath);
+        var loaded = BrushPreset.Read(brushPath);
+        check(loaded is { Mode: BrushMode.Follow, Fade: 3.1, Brush.Points.Count: 0 } &&
+            (loaded.Brush with { Points = preset.Brush.Points }) == preset.Brush, "brush settings survive a restart without strokes");
+        (preset with { Fade = -1 }).Save(brushPath);
+        check(BrushPreset.Read(brushPath) == null, "invalid brush preferences fall back to defaults");
+        File.WriteAllText(brushPath, "{");
+        check(BrushPreset.Read(brushPath) == null, "a damaged preference file never prevents opening Draw");
         var draft = new DrawingDraft([legacy]);
         draft.Replace(0, legacy with { Density = 1.5f }, false);
         draft.Replace(0, legacy with { Density = 2 }, true);
@@ -100,6 +117,15 @@ internal static class PaintChecks
             var stroke = new PaintStroke { Tool = tool, Points = [new(.5f, .5f)], Size = 2 };
             mixer.Paint(drawing, [stroke], null, .2);
             var picture = Read(painted);
+            mixer.Paint(drawing, [stroke with { Opacity = .4f }], null, .2);
+            var dim = Read(painted);
+            mixer.Paint(drawing, [stroke with { Opacity = 0 }], null, .2);
+            check(dim.Sum(p => p >> 8 & 255) < picture.Sum(p => p >> 8 & 255) &&
+                !dim.SequenceEqual(baseline) && Read(painted).SequenceEqual(baseline), $"GPU {tool} honors partial and zero opacity");
+            var hidden = new TrailBuffer { Lifetime = 2 };
+            hidden.Feed([new(.5f, .5f)], stroke with { Opacity = 0 }, 1, 0);
+            mixer.Paint(drawing, null, null, .2, trail: hidden);
+            check(Read(painted).SequenceEqual(baseline), $"GPU {tool} trails respect zero opacity");
             mixer.Paint(drawing, [stroke], null, .55);
             check(!baseline.SequenceEqual(picture) && (tool == PaintTool.Neon) == Read(painted).SequenceEqual(picture),
                 $"GPU {tool} draws in the correct static or animated mode");
@@ -371,6 +397,9 @@ public sealed partial class ReactionEditor
         Input(PaintAction.Start, 96, (int)(224 - Math.Sin(-.75) * 88 - 13));
         check(selectedStroke == 1 && tool == PaintTool.Stars, "select an earlier stroke by its path");
         Input(PaintAction.Start, 96, (int)(224 - Math.Sin(-.75) * 88 + 17));
+        brushHex.Picked!(0xDC244B); brushOpacity.Value = .37;
+        check(active.Drawing.Strokes[2] is { Rgb: 0xDC244B, Opacity: .37f, Rainbow: false } &&
+            active.Drawing.Strokes[1].Opacity == 1, "a custom hex color and opacity affect only the selected stroke");
         density.Value = 1.5; closeness.Value = 2;
         check(active.Drawing.Strokes[2] is { Density: 1.5f, Closeness: 2 } && active.Drawing.Strokes[2].Points == path &&
             active.Drawing.Strokes[1] is { Density: .75f, Closeness: 1.25f }, "adjust the chosen particles without redrawing or changing other strokes");
@@ -378,6 +407,7 @@ public sealed partial class ReactionEditor
         check(active.Drawing.Strokes[2] is { Density: 1.5f, Closeness: 1.25f } && density.Value == .75,
             "undo one adjustment and restore next-stroke settings");
         Click(redo); Click(editStroke);
+        check(brushHex.Rgb == 0xDC244B && (float)brushOpacity.Value == .37f, "editing an existing stroke restores its custom color and opacity");
         await until(() => scene?.Frame.Drawing != null);
         check(reactParticles.IsChecked == false && !particlePush.IsEnabled && scene!.ParticlePush == 0,
             "drawing is independent of audio by default");

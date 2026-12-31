@@ -26,6 +26,7 @@ public partial class Desk
     void OpenLibrary(object s, RoutedEventArgs e)
     {
         if (library || busy || editing) return;
+        if (bankOpen) BankToggle.IsChecked = false;
         ClosePad();
         CancelPointer();
         var store = stock.Store;

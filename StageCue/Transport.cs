@@ -26,7 +26,12 @@ public sealed class Transport(Mixer mixer, Show show, Action<string> status) : I
         if (Standby is { Current: true, Error: null } && Standby.Clip == clip) return;
         Standby?.Dispose(); Standby = clip == null ? null : new(clip, show.PathOf, show.Owner(clip));
     }
-    public void Refresh() => Prepare(show.Next(Live?.Clip));
+    public bool RepeatSet { get; set; }
+    // Keep the ready deck and manual Next in sync with the timer, even on the last scene.
+    public Clip? NextCue => RepeatSet ? show.Next(Live?.Clip) ?? show.Cues.FirstOrDefault() :
+        Live?.Song is { Autoplay: true, RepeatSong: true } song ? song.AutoNext(Live.Clip) :
+        show.Next(Live?.Clip);
+    public void Refresh() => Prepare(NextCue);
     public void Request(Clip? clip, double now)
     {
         if (Mixing) { status("Transition in progress"); return; }
@@ -73,7 +78,7 @@ public sealed class Transport(Mixer mixer, Show show, Action<string> status) : I
             if (Standby?.Error != null || now > timeout)
             {
                 Waiting = false; status(Standby?.Error ?? "Load timed out • try again when ready");
-                if (Standby?.Clip != show.Next(Live?.Clip)) Refresh();
+                if (Standby?.Clip != NextCue) Refresh();
             }
             else if (Standby?.Ready == true) Take(now);
         }

@@ -24,22 +24,23 @@ public sealed record PaintStroke
     public PaintTool Tool { get; init; }
     public int Rgb { get; init; } = 0x54F4CC;
     public bool Rainbow { get; init; }
+    public float Opacity { get; init; } = 1;
     public float Size { get; init; } = 1;
     public float Spread { get; init; } = 1;
     public float Speed { get; init; } = 1;
     public float Density { get; init; } = 1;
     public float Closeness { get; init; } = 1;
     public required List<PaintPoint> Points { get; init; }
+    internal bool ValidBrush() => Enum.IsDefined(Tool) && Rgb is >= 0 and <= 0xFFFFFF && Opacity is >= 0 and <= 1 &&
+        Size is >= .25f and <= 3 && Spread is >= .25f and <= 2.5f && Speed is >= .25f and <= 3 &&
+        Density is >= .25f and <= 3 && Closeness is >= .25f and <= 3;
     public static bool Valid(List<PaintStroke> strokes)
     {
         int count = 0;
         if (strokes.Count > StrokeLimit) return false;
         foreach (var s in strokes)
         {
-            if (s == null || !Enum.IsDefined(s.Tool) || s.Rgb is < 0 or > 0xFFFFFF ||
-                s.Size is not (>= .25f and <= 3) || s.Spread is not (>= .25f and <= 2.5f) ||
-                s.Speed is not (>= .25f and <= 3) || s.Density is not (>= .25f and <= 3) ||
-                s.Closeness is not (>= .25f and <= 3) || s.Points is not { Count: > 0 } ||
+            if (s == null || !s.ValidBrush() || s.Points is not { Count: > 0 } ||
                 (count += s.Points.Count) > PointLimit || s.Points.Any(p => !p.Inside)) return false;
         }
         return true;

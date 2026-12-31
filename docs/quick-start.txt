@@ -1,4 +1,25 @@
-STAGECUE 0.4  /  OPERATOR GUIDE   •   WINDOWS x64
+STAGECUE 0.4.3  /  OPERATOR GUIDE   •   WINDOWS x64
+
+INSTALL AND OPEN A ZIP
+1. Close older copies of StageCue. Run StageCue-Setup-x64.exe once.
+   Setup installs for your Windows account and opens the demo.
+2. In File → Open ZIP, choose one or more downloaded shows or collections.
+   Ctrl-click to select both a show and a bank. StageCue extracts the media
+   automatically, opens the show in rehearsal and adds clips to Clip Bank.
+3. File → Imported shows reopens local copies. Ctrl+S saves edits there.
+   The original ZIP stays unchanged. Imported media lives under
+   %LOCALAPPDATA%\StageCue\Imports. Keep enough space for the extracted files.
+4. In Clip Bank, search or leave the search empty. Select all covers every
+   matching row. Choose Add to song, pick the destination and confirm the
+   number of new clips. Duplicate or unavailable files are skipped.
+
+AUTOPLAY FOR ONE SONG
+Choose a song, then Autoplay beside Edit scenes. Enter 1–3,600 seconds
+per scene after each transition. Repeat loops only that song. Leave it
+unchecked to hold the last scene. Start autoplay plays now. Enable on
+cue waits until that song goes live. Autoplay → Turn off stops its timer.
+Ctrl+S saves the song settings. Auto 12s overrides individual timers
+and repeats the whole setlist until unchecked. Blackout pauses the timer.
 
 TRY IT WITHOUT KEYS
 1. Open StageCue.exe in the extracted folder. Keep Demo beside it. The
@@ -18,9 +39,25 @@ TRY IT WITHOUT KEYS
    not take it live. Use ··· for clip settings and source credits.
 
 TOP MENUS
-• File holds New show, Open show, Save, Save copy and Load demo.
+• File holds New show, Open show, Open ZIP, Imported shows, Save,
+  Save copy and Load demo.
 • Setup opens Key & MIDI mapper or Audio & screens.
 • Project stays beside the menus. Ctrl+S saves the show.
+
+LEFT SIDEBAR AND CLIP BANK
+• Click a heading to expand or fold it. Only Setlist starts open. Fold it
+  to bring Clip Bank and Backing Track up to the top.
+• Clip Bank includes this show, the demo and installed collections. Choose
+  This show only to filter the list, or Square tiles for a compact grid.
+• Search by name, song or filename. Hover for a private moving preview.
+  Right-click a tile and pick a song to add the clip. Repeat for any other
+  song. Each cue has independent settings. Ctrl+S saves your assignments.
+• Click a tile to pin its preview. For clips already in your setlist,
+  Show in song finds the clip on the console without changing playback.
+  Take live switches to it using the current transition. Back to console
+  closes the bank. Use Clip Library to import new material.
+• Turn on Auto 12s for continuous playback through the entire setlist.
+  It wraps from last to first. Uncheck it to resume the song settings.
 
 SONG COLLECTIONS
 In Clip Library, open the source list. Installed songs have a music note
@@ -33,7 +70,11 @@ DRAW ON THE CONSOLE
 Click Draw in the Live header or beside Song FX. Drag across the black
 pad. You see just your strokes there and the full picture on Live.
 Trail fades, Follow clears when you lift, and Keep adds editable paths.
-Draw on another tile opens a private pad with Keep selected. Use Take live
+Click Hex to preview a color like #FFDC45 or FC3. Press Enter to apply.
+Opacity sets how transparent each new stroke is, from 0% to 100%.
+Draw and the scene editor remember your brush, color, mode, fade and
+sliders on this PC when you close them.
+Draw on another tile opens a private pad. Choose Keep, then use Take live
 to switch to that scene with its kept paths. File → Save stores them.
 Neon is a solid line. Size controls its width. Choose Ink or Dust to
 adjust particle density and closeness. Clicking or double-clicking
@@ -64,7 +105,7 @@ keeps all drafts. Cancel discards them. Save with Ctrl+S on the console.
   keep moving. Try the rainbow swatch for multiple colors.
 • Density changes particle count. Raise Closeness to bring particles
   nearer the path. Spread controls how far they can travel. Reset returns
-  all five sliders to 1×. For a lighter load on a laptop, lower Density.
+  opacity to 100% and other sliders to 1×. Lower Density to reduce load.
 • Edit stroke selects the latest stroke. Click another path to adjust it.
   Done editing restores your settings for the next stroke.
 • Erase stroke removes a path when you click near it. Choose a brush to
@@ -117,7 +158,8 @@ Click Layers on a thumbnail. Move a slider to fade that layer in the
 preview. The top layer sits in front. The base fades to black.
 Pick a clip under the preview and click + Add layer, or use + From file
 to add videos or pictures. A scene can hold a base and three overlays.
-More controls lets you reorder, remove, blend, resize and position layers,
+Click Remove on an overlay to remove it without deleting its source file.
+More controls lets you reorder, blend, resize and position layers,
 add drawings and copy picture effects. Click Apply changes, then save.
 Opacity edits alone keep live playback running. Take the scene again
 after changing the stack.

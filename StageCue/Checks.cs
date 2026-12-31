@@ -28,6 +28,7 @@ public static class Checks
         Directory.CreateDirectory(scratch);
         try
         {
+            ZipChecks.Run(scratch, Check);
             PaintChecks.Gpu(mixer, Check, scratch);
             MoreChecks.Run(scratch, Check, log.WriteLine, mixer);
         }

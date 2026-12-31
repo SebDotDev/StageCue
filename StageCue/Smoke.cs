@@ -47,6 +47,9 @@ public partial class Desk
                     Snapshot(Path.ChangeExtension(path, "layers.png"), layers, surface, picture));
             }
             finally { layers.Close(); }
+            Check(LastBrush is { Brush.Tool: PaintTool.Stars, Brush.Rgb: 0xFFDC45, Mode: BrushMode.Keep },
+                "the scene editor remembers the brush independently of applying scene changes");
+            LastBrush = null; // Exercise first-use defaults in the independent editor tests below.
             Check(transport.Live.Clip.Layers.Count == 0 && transport.Live.Current, "private edits leave live cue unchanged");
             var sceneClip = transport.Standby!.Clip;
             var effects = new ReactionEditor(this, show, mixer, sceneClip, transport.Live.Clip, () => default, "Backing track", transport)
@@ -213,7 +216,7 @@ public partial class Desk
     void CheckMenus(string path, Action<bool, string> check)
     {
         // Arrange the real popup contents offscreen without moving focus away from the operator.
-        foreach (var (menu, count) in new[] { (FileMenu, 5), (SetupMenu, 2) })
+        foreach (var (menu, count) in new[] { (FileMenu, 7), (SetupMenu, 2) })
         {
             var popup = (System.Windows.Controls.Primitives.Popup)menu.Template.FindName("PART_Popup", menu);
             var panel = popup.Child;
@@ -247,7 +250,9 @@ public partial class Desk
         check(DrawPad.TranslatePoint(new Point(0, DrawPad.ActualHeight), Workspace).Y <=
             PadOptions.TranslatePoint(new Point(0, 0), Workspace).Y && padDensity.IsVisible && padSpeed.IsVisible &&
             padSpeed.TranslatePoint(new Point(0, padSpeed.ActualHeight), PadOptions).Y <= PadOptions.ActualHeight,
-            "all five brush settings fit between the drawing pad and audio controls");
+            "all six brush settings fit between the drawing pad and audio controls");
+        check(PadHex.IsVisible && padOpacity.IsVisible && PadBlack.TranslatePoint(new Point(0, PadBlack.ActualHeight), DrawPad).Y <= DrawPad.ActualHeight,
+            "hex entry and opacity leave room for the live controls");
         for (int i = 0; i < 70; i++)
         {
             Drag(i == 0 ? PaintAction.Start : PaintAction.Move, 60 + i * 10, 225 + (int)(108 * Math.Sin(i * .108)));
@@ -258,12 +263,19 @@ public partial class Desk
             transport.Standby == standby && standby.Draft == null && !dirty, "the pad uses only live ink, leaving both decoders and the show unchanged");
         Snapshot(Path.ChangeExtension(path, "pad.png"));
         Drag(PaintAction.End, 754, 310);
+        PadHex.Picked!(0);
+        check(PadStroke([]) is { Rgb: 0, Rainbow: false }, "solid black is distinct from the rainbow swatch");
+        PadHex.Picked!(0x123ABC);
+        padOpacity.Value = .42; PadFade.Value = 3.3; padSize.Value = 2.5;
         Click(PadDone);
         int before = NextView.Frames;
         await until(() => NextView.Frames > before && live.Frame.Drawing == null);
         check(NextView.IsVisible && Go.IsVisible && !DrawPad.IsVisible && live.Draft == null && live.Clip.Drawing == null,
             "Done removes the temporary trail and restores Next and the cue controls");
         Click(QuickDraw);
+        check(PadStroke([]) is { Rgb: 0x123ABC, Opacity: .42f, Size: 2.5f, Rainbow: false } && PadFade.Value == 3.3,
+            "reopening Draw restores custom hex, opacity, brush size and fade");
+        ResetPad(this, new()); Click((Button)PadColors.Children[8]);
         PadMode.SelectedIndex = 1;
         Drag(PaintAction.Start, 200, 225);
         check(padLive == live && padDraft!.Visible.Single().Points[0] == new PaintPoint(.25f, .5f), "toolbar Draw maps pad positions to the live picture");
@@ -309,9 +321,12 @@ public partial class Desk
         Click(PadRedo); check(standby.Clip.Drawing?.Count == 1, "pad redo restores the stroke");
         Click(PadClear); check(standby.Clip.Drawing == null, "clear removes the selected drawing");
         Click(tiles[0].Draw);
-        check(live.Draft == padDraft && padLive == live && privateInk == null && PadTrail, "live tile switches back without carrying private marks");
+        check(live.Draft == padDraft && padLive == live && privateInk == null && PadKeep && PadTool == PaintTool.Neon,
+            "switching back keeps the brush mode without carrying private marks");
+        PadMode.SelectedIndex = 0;
         PadBrush.SelectedItem = PaintTool.Ink;
         check(padDensity.IsVisible && padCloseness.IsVisible && !padNeonNote.IsVisible, "Ink brings back particle settings after Neon");
+        PadHex.Picked!(0x123ABC); padOpacity.Value = .42; PadFade.Value = 3.3;
         Click(tiles[0].Draw);
         dirty = false; TitleBar();
         await until(() => live.Draft == null && live.Frame.Drawing == null && standby.Frame.Drawing == null);
@@ -354,6 +369,12 @@ public sealed partial class ReactionEditor
         Button Control(string name) => controls.Children.OfType<WrapPanel>().SelectMany(p => p.Children.OfType<Button>())
             .Single(b => b.Content as string == name);
         Click(add);
+        var cards = layerRows.Children.OfType<Border>().Select(card => (StackPanel)card.Child).ToArray();
+        cards[^1].Children.OfType<Slider>().Single().Value = 0;
+        var remove = cards.SelectMany(card => card.Children.OfType<DockPanel>()).SelectMany(row => row.Children.OfType<Button>()).Single();
+        Click(remove);
+        check(Layers.Count == 0 && Order == LayerLayout.Default(0), "Remove is available on each media row and restores a hidden base");
+        Click(add);
         var first = Layers.Single();
         sources.SelectedIndex = 1; Click(add);
         var simple = layerRows.Children.OfType<Border>().Select(card => ((StackPanel)card.Child).Children.OfType<Slider>().Single()).ToArray();
@@ -379,6 +400,9 @@ public sealed partial class ReactionEditor
         check(Order.Fx == 1 && Order.Paint == 3 && selected == 2, "move a foreground clip above picture FX");
         Click(drawTab);
         await until(() => playing && canvas.Frames > 0);
+        check(BrushStroke([]) is { Rgb: 0x123ABC, Opacity: .42f, Rainbow: false } && lifetime.Value == 3.3,
+            "the scene editor starts with the last console brush");
+        brushOpacity.Value = 1;
         Click(keepButton); ChooseTool(PaintTool.Stars); ChooseColor(6);
         for (int i = 0; i <= 75; i++)
             Paint(i == 0 ? PaintAction.Start : i == 75 ? PaintAction.End : PaintAction.Move, 100 + i * 7,

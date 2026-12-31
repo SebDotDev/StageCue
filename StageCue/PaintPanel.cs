@@ -6,7 +6,8 @@ public sealed partial class ReactionEditor
     TextBlock canvasNote = null!;
     Button undo = null!, redo = null!, clear = null!, erase = null!, editStroke = null!;
     Button trailButton = null!, followButton = null!, keepButton = null!;
-    enum BrushMode { Trail, Follow, Keep }
+    readonly HexButton brushHex = new();
+    Slider brushOpacity = null!;
     BrushMode mode;
     bool keepStrokes => mode == BrushMode.Keep;
     readonly Slider lifetime = new() { Minimum = .3, Maximum = 5, Value = 2.4, TickFrequency = .1, IsSnapToTickEnabled = true };
@@ -21,7 +22,6 @@ public sealed partial class ReactionEditor
     readonly Dictionary<PaintTool, Button> tools = [];
     readonly List<Button> swatches = [];
     PaintTool tool = PaintTool.Ink;
-    int colorIndex;
     bool full, erasing;
     internal static readonly (string Name, int Rgb)[] Colors =
     [
@@ -106,7 +106,9 @@ public sealed partial class ReactionEditor
             button.ToolTip = hint; button.Margin = new(3, 2, 3, 2); button.Height = 30; button.Padding = new(6, 3, 6, 3);
             tools.Add(kind, button); brushGrid.Children.Add(button);
         }
-        right.Children.Add(Heading("COLOR"));
+        brushHex.Picked = rgb => SetBrushColor(rgb, false);
+        DockPanel.SetDock(brushHex, Dock.Right);
+        right.Children.Add(new DockPanel { Children = { brushHex, Heading("COLOR") } });
         var palette = new System.Windows.Controls.Primitives.UniformGrid { Columns = 5, Margin = new(-3, 2, -3, 5) };
         right.Children.Add(palette);
         var rainbow = new LinearGradientBrush { StartPoint = new(0, 1), EndPoint = new(1, 0) };
@@ -128,30 +130,32 @@ public sealed partial class ReactionEditor
         settingsTitle = Heading("NEXT STROKE");
         var resetSettings = Btn("Reset", () =>
         {
-            LoadBrush(new PaintStroke { Tool = tool, Rgb = CurrentColor, Rainbow = colorIndex == Colors.Length - 1, Points = [] });
+            LoadBrush(new PaintStroke { Tool = tool, Rgb = brushHex.Rgb, Rainbow = brushHex.Rainbow, Points = [] });
             UpdateStroke();
         });
         resetSettings.FontSize = 12; resetSettings.MinHeight = 23; resetSettings.Padding = new(8, 2, 8, 2);
-        resetSettings.Margin = new(0); resetSettings.ToolTip = "Return the five sliders to 1×";
+        resetSettings.Margin = new(0); resetSettings.ToolTip = "Restore 100% opacity and reset the other sliders to 1×";
         DockPanel.SetDock(resetSettings, Dock.Right);
         right.Children.Add(new DockPanel { Children = { resetSettings, settingsTitle } });
-        Slider Setting(string label, double max, string hint)
+        Slider Setting(string label, double max, string hint, bool percent = false)
         {
-            var value = Text("1.0×", 48); value.TextAlignment = TextAlignment.Right;
+            var value = Text(percent ? "100%" : "1.0×", 48); value.TextAlignment = TextAlignment.Right;
             DockPanel.SetDock(value, Dock.Right);
-            var slider = new Slider { Minimum = .25, Maximum = max, Value = 1, TickFrequency = .05, IsSnapToTickEnabled = true };
+            var slider = new Slider { Minimum = percent ? 0 : .25, Maximum = max, Value = 1, TickFrequency = percent ? .01 : .05,
+                SmallChange = percent ? .01 : .05, LargeChange = percent ? .1 : .25, IsSnapToTickEnabled = true };
             System.Windows.Automation.AutomationProperties.SetName(slider, label);
             slider.PreviewMouseLeftButtonDown += (_, _) => draggingSlider = null;
             slider.LostMouseCapture += (_, _) => draggingSlider = null;
             slider.ValueChanged += (_, _) =>
             {
-                value.Text = $"{slider.Value:0.0#}×";
+                value.Text = percent ? $"{slider.Value:P0}" : $"{slider.Value:0.0#}×";
                 UpdateStroke(slider);
             };
-            right.Children.Add(new DockPanel { Height = 26, ToolTip = hint,
+            right.Children.Add(new DockPanel { Height = 22, ToolTip = hint,
                 Children = { value, new TextBlock { Text = label, Width = 78 }, slider } });
             return slider;
         }
+        brushOpacity = Setting("Opacity", 1, "Opacity of this brush stroke", true);
         density = Setting("Density", 3, "More or fewer particles. Lower this to reduce graphics load.");
         closeness = Setting("Closeness", 3, "Higher values keep more particles close to the path.");
         spread = Setting("Spread", 2.5, "How far particles can travel from the path");
@@ -159,7 +163,13 @@ public sealed partial class ReactionEditor
         speed = Setting("Speed", 3, "Animation speed");
         right.Children.Add(neonNote = new TextBlock { Text = PaintStroke.NeonHelp, TextWrapping = TextWrapping.Wrap,
             Margin = new(0, 7, 0, 0), FontSize = 13, Foreground = ColorOf("Muted") });
-        ChooseTool(tool); ChooseColor(8); StrokeMode(BrushMode.Trail);
+        if (Owner is Desk { LastBrush: { } preset })
+        {
+            LoadBrush(preset.Brush);
+            lifetime.Value = preset.Fade;
+            StrokeMode(preset.Mode);
+        }
+        else { ChooseTool(tool); ChooseColor(8); StrokeMode(BrushMode.Trail); }
         return panel;
     }
     string BrushHeading => mode switch { BrushMode.Trail => "TRAIL BRUSH", BrushMode.Keep => "NEXT STROKE", _ => "FOLLOW BRUSH" };
@@ -196,8 +206,8 @@ public sealed partial class ReactionEditor
             button.Background = ColorOf(!erasing && kind == tool ? "Mint" : "Line");
             button.Foreground = !erasing && kind == tool ? ColorOf("Ink") : Brushes.White;
         }
-        size.IsEnabled = !erasing;
-        size.Opacity = erasing ? .35 : 1;
+        brushOpacity.IsEnabled = size.IsEnabled = !erasing;
+        brushOpacity.Opacity = size.Opacity = erasing ? .35 : 1;
         neonNote.Visibility = tool == PaintTool.Neon ? Visibility.Visible : Visibility.Collapsed;
         foreach (var slider in new[] { speed, spread, density, closeness })
         {
@@ -206,9 +216,10 @@ public sealed partial class ReactionEditor
             slider.Opacity = slider.IsEnabled ? 1 : .35;
         }
     }
-    void ChooseColor(int index)
+    void ChooseColor(int index) => SetBrushColor(Colors[index].Rgb, index == Colors.Length - 1);
+    void SetBrushColor(int rgb, bool rainbow)
     {
-        colorIndex = index;
+        int index = brushHex.SelectColor(rgb, rainbow);
         for (int i = 0; i < swatches.Count; i++)
         {
             swatches[i].Background = i == index ? Brushes.White : ColorOf("Ink");
@@ -217,10 +228,9 @@ public sealed partial class ReactionEditor
         if (erasing) ChooseTool(tool);
         UpdateStroke();
     }
-    int CurrentColor => colorIndex >= 0 ? Colors[colorIndex].Rgb : active!.Drawing.Strokes[selectedStroke].Rgb;
     PaintStroke BrushStroke(List<PaintPoint> path) => new()
     {
-        Tool = tool, Rgb = CurrentColor, Rainbow = colorIndex == Colors.Length - 1, Points = path,
+        Tool = tool, Rgb = brushHex.Rgb, Rainbow = brushHex.Rainbow, Points = path, Opacity = (float)brushOpacity.Value,
         Size = (float)size.Value, Spread = (float)spread.Value, Speed = (float)speed.Value,
         Density = (float)density.Value, Closeness = (float)closeness.Value
     };
@@ -231,7 +241,8 @@ public sealed partial class ReactionEditor
         try
         {
             ChooseTool(stroke.Tool);
-            ChooseColor(stroke.Rainbow ? Colors.Length - 1 : Array.FindIndex(Colors, 0, Colors.Length - 1, c => c.Rgb == stroke.Rgb));
+            SetBrushColor(stroke.Rgb, stroke.Rainbow);
+            brushOpacity.Value = stroke.Opacity;
             size.Value = stroke.Size; spread.Value = stroke.Spread; speed.Value = stroke.Speed;
             density.Value = stroke.Density; closeness.Value = stroke.Closeness;
         }

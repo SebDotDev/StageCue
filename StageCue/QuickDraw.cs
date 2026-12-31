@@ -8,7 +8,7 @@ public partial class Desk
     Texture? privateInk;
     Slider padDensity = null!, padCloseness = null!, padSize = null!, padSpread = null!, padSpeed = null!;
     TextBlock padNeonNote = null!;
-    int padColor = 8;
+    Slider padOpacity = null!;
     bool padModified;
     bool PadKeep => PadMode.SelectedIndex == 2;
     bool PadTrail => PadMode.SelectedIndex == 0;
@@ -22,17 +22,19 @@ public partial class Desk
             if (padDraft != null) padDraft.Trail.Lifetime = PadFade.Value;
             PadTime.Text = $"{PadFade.Value:0.0} s";
         };
-        Slider Setting(string label, double max)
+        Slider Setting(string label, double max, bool percent = false)
         {
-            var number = new TextBlock { Width = 44, Text = "1×", FontSize = 12, TextAlignment = TextAlignment.Right };
+            var number = new TextBlock { Width = 44, Text = percent ? "100%" : "1×", FontSize = 12, TextAlignment = TextAlignment.Right };
             DockPanel.SetDock(number, Dock.Right);
-            var slider = new Slider { Minimum = .25, Maximum = max, TickFrequency = .05, IsSnapToTickEnabled = true, Value = 1 };
+            var slider = new Slider { Minimum = percent ? 0 : .25, Maximum = max, TickFrequency = percent ? .01 : .05,
+                SmallChange = percent ? .01 : .05, LargeChange = percent ? .1 : .25, IsSnapToTickEnabled = true, Value = 1 };
             System.Windows.Automation.AutomationProperties.SetName(slider, label);
-            slider.ValueChanged += (_, _) => number.Text = $"{slider.Value:0.##}×";
-            PadSliders.Children.Add(new DockPanel { Height = 24, Children =
+            slider.ValueChanged += (_, _) => number.Text = percent ? $"{slider.Value:P0}" : $"{slider.Value:0.##}×";
+            PadSliders.Children.Add(new DockPanel { Height = 20, Children =
                 { new TextBlock { Text = label, FontSize = 13, Width = 69 }, number, slider } });
             return slider;
         }
+        padOpacity = Setting("Opacity", 1, true);
         padDensity = Setting("Density", 3);
         padCloseness = Setting("Closeness", 3);
         padSpread = Setting("Spread", 2.5);
@@ -51,7 +53,7 @@ public partial class Desk
             int index = i;
             var (name, rgb) = ReactionEditor.Colors[i];
             static Color Tint(int c) => Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c);
-            var swatch = Sheet.Btn("", () => SelectPadColor(index));
+            var swatch = Sheet.Btn("", () => SelectPadColor(rgb, index == ReactionEditor.Colors.Length - 1));
             swatch.ToolTip = name;
             System.Windows.Automation.AutomationProperties.SetName(swatch, name);
             swatch.Margin = new(2); swatch.Padding = new(0); swatch.MinHeight = 0;
@@ -61,17 +63,19 @@ public partial class Desk
                 : new SolidColorBrush(Tint(rgb));
             PadColors.Children.Add(swatch);
         }
-        SelectPadColor(padColor);
+        PadHex.Picked = rgb => SelectPadColor(rgb, false);
+        SelectPadColor(0xFFFFFF, false);
+        if (!smoke) LastBrush = BrushPreset.Read();
     }
-    void SelectPadColor(int index)
+    void SelectPadColor(int rgb, bool rainbow)
     {
-        padColor = index;
+        int index = PadHex.SelectColor(rgb, rainbow);
         for (int i = 0; i < PadColors.Children.Count; i++)
             ((Button)PadColors.Children[i]).Content = i == index ? "✓" : "";
     }
     void ResetPad(object s, RoutedEventArgs e)
     {
-        padDensity.Value = padCloseness.Value = padSpread.Value = padSize.Value = padSpeed.Value = 1;
+        padOpacity.Value = padDensity.Value = padCloseness.Value = padSpread.Value = padSize.Value = padSpeed.Value = 1;
         PadFade.Value = 2.4;
     }
     void PadBrushChanged(object s, SelectionChangedEventArgs e)
@@ -121,10 +125,21 @@ public partial class Desk
             privateInk = new Texture(mixer, Math.Clamp((int)Math.Round(540 * ratio), 1, 960),
                 Math.Clamp((int)Math.Round(960 / ratio), 1, 540), true);
         }
+        if (LastBrush is { } preset)
+        {
+            var brush = preset.Brush;
+            PadBrush.SelectedItem = brush.Tool;
+            PadMode.SelectedIndex = (int)preset.Mode;
+            PadFade.Value = preset.Fade;
+            SelectPadColor(brush.Rgb, brush.Rainbow);
+            padOpacity.Value = brush.Opacity; padDensity.Value = brush.Density;
+            padCloseness.Value = brush.Closeness; padSize.Value = brush.Size;
+            padSpread.Value = brush.Spread; padSpeed.Value = brush.Speed;
+        }
+        else PadMode.SelectedIndex = target == null ? 2 : 0;
         padClip = clip; padLive = target; padDraft = new(clip.Drawing);
         padDraft.Trail.Lifetime = PadFade.Value;
         if (target != null) target.Draft = padDraft;
-        PadMode.SelectedIndex = target == null ? 2 : 0;
         NextPanel.Visibility = CuePanel.Visibility = DefaultsPanel.Visibility = Visibility.Hidden;
         PadOptions.Visibility = DrawPad.Visibility = Visibility.Visible;
         PadTake.Visibility = target == null ? Visibility.Visible : Visibility.Collapsed;
@@ -152,6 +167,7 @@ public partial class Desk
     {
         if (padClip == null) return;
         LiftPad();
+        RememberBrush(new(PadStroke([]), (BrushMode)PadMode.SelectedIndex, PadFade.Value));
         padDraft?.Trail.Clear();
         PadSurface.CancelPaintCapture();
         if (padLive != null && padLive.Draft == padDraft) padLive.Draft = null;
@@ -168,8 +184,7 @@ public partial class Desk
     }
     PaintStroke PadStroke(List<PaintPoint> points)
     {
-        int rgb = ReactionEditor.Colors[padColor].Rgb;
-        return new() { Tool = PadTool, Rgb = rgb, Rainbow = rgb == 0, Points = points,
+        return new() { Tool = PadTool, Rgb = PadHex.Rgb, Rainbow = PadHex.Rainbow, Points = points, Opacity = (float)padOpacity.Value,
             Density = (float)padDensity.Value, Closeness = (float)padCloseness.Value,
             Size = (float)padSize.Value, Speed = (float)padSpeed.Value, Spread = (float)padSpread.Value };
     }

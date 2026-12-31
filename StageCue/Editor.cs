@@ -6,17 +6,22 @@ public partial class Desk
     void Dirty() { dirty = true; TitleBar(); }
     void TitleBar()
     {
-        Title = "StageCue 0.4 • " + show.Name + (dirty ? " *" : "");
+        Title = $"StageCue {Program.Release} • " + show.Name + (dirty ? " *" : "");
         ShowName.Text = show.Name + (Demo ? "   /   Demo" : "") + (dirty ? "   •" : "");
         ShowName.ToolTip = show.Manifest;
     }
     void Load(Show data, bool cueFirst = false)
     {
+        AutoRun.IsChecked = false;
+        timedClip = null;
+        ResetSidebar();
         ClosePad();
         if (library) ShutdownLibrary();
         StopProjection(); audio.Stop(); backingSong = null; transport?.Dispose();
         scrollBySong.Clear(); displayed = null; ClipScroll.ScrollToTop();
         initializing = true; show = data; selected = show.Songs.FirstOrDefault(); dirty = false;
+        importedBankMedia.Clear();
+        LoadCollections();
         transport = new(mixer, show, Status);
         pulse = default;
         lastLive = lastStandby = null;

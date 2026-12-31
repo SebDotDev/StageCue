@@ -31,6 +31,12 @@
           "NAudio.WinMM": "2.2.1"
         }
       },
+      "System.IO.Hashing": {
+        "type": "Direct",
+        "requested": "[10.0.0, )",
+        "resolved": "10.0.0",
+        "contentHash": "MqSp5IfX9RdWVwTED0WSRL1kZDNB7GlFj64O/NAJs4uO1beBHWEAFLlC7j8Fw/PkI+SUzooLVNvAe4aEkSwsRg=="
+      },
       "Vortice.Direct3D11": {
         "type": "Direct",
         "requested": "[3.9.0, )",

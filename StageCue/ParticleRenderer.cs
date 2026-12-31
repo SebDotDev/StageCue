@@ -96,7 +96,7 @@ internal sealed class ParticleRenderer : IDisposable
             var b = At(s.Points[i]);
             float length = (b - a).Length();
             var axis = length > 0 ? (b - a) / length : Vector2.UnitX;
-            Add(s.Tool, (a + b) * .5f, axis, radius + length / 2, radius, length / (2 * radius), Color(s, distance), 1);
+            Add(s.Tool, (a + b) * .5f, axis, radius + length / 2, radius, length / (2 * radius), Color(s, distance), s.Opacity);
             distance += length; a = b;
         }
     }
@@ -120,7 +120,7 @@ internal sealed class ParticleRenderer : IDisposable
             float age = Math.Max(0, (float)(now - sample.Time));
             float life = Math.Min(1, age / (float)trail.Lifetime);
             if (life >= 1) continue;
-            float fade = (1 - life) * (1 - life) * (1 + 2 * life);
+            float fade = s.Opacity * (1 - life) * (1 - life) * (1 + 2 * life);
             var delta = sample.To - sample.From;
             float length = delta.Length();
             var axis = length > .00001f ? delta / length : Vector2.UnitX;
@@ -231,7 +231,7 @@ internal sealed class ParticleRenderer : IDisposable
             float range = reach * spread * concentration;
             float radius = (.009f + .012f * Random()) * s.Size;
             var color = Color(s, Random());
-            float fade = MathF.Min(1, (1 - age) * 3) * MathF.Min(1, age * 12);
+            float fade = s.Opacity * MathF.Min(1, (1 - age) * 3) * MathF.Min(1, age * 12);
             if (point.HasValue) fade *= 1 - life * life;
             switch (s.Tool)
             {
