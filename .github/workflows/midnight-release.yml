@@ -2,7 +2,8 @@ name: StageCue 0.4.4 Windows installer
 
 on:
   push:
-    tags: [v0.4.4]
+    branches: [main]
+    paths: [.github/workflows/midnight-release.yml]
 
 permissions:
   contents: write
@@ -14,6 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: v0.4.4
           persist-credentials: false
       - uses: actions/setup-dotnet@v5
         with:
@@ -22,7 +24,7 @@ jobs:
         shell: pwsh
         run: |
           $version = ([xml](Get-Content StageCue/StageCue.csproj -Raw)).Project.PropertyGroup.Version
-          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw 'App and tag versions differ' }
+          if ("v$version" -ne 'v0.4.4') { throw 'App and tag versions differ' }
           $nsis = 'C:\Program Files (x86)\NSIS\makensis.exe'
           if (!(Test-Path $nsis)) {
             choco install nsis -y --no-progress
@@ -45,4 +47,4 @@ jobs:
           The final ten seconds count down in large numbers. At zero, animated fireworks, confetti and a Happy New Year greeting keep running until you click **End party**. Blackout still hides the entire output.
           "@
           $file = 'artifacts/release/StageCue-Setup-x64.exe'
-          gh release create $env:GITHUB_REF_NAME $file "$file.sha256" --verify-tag --title "StageCue 0.4.4 — Mauritius midnight countdown" --notes $notes --latest
+          gh release create 'v0.4.4' $file "$file.sha256" --verify-tag --title "StageCue 0.4.4 — Mauritius midnight countdown" --notes $notes --latest
