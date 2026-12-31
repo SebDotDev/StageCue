@@ -3,7 +3,7 @@ using Vortice.Direct3D11;
 namespace StageCue;
 
 // One instanced quad per line segment or particle. Work in picture-height units to keep circles round.
-internal sealed class ParticleRenderer : IDisposable
+internal sealed partial class ParticleRenderer : IDisposable
 {
     const int Batch = 1024;
     struct Stamp { public Vector4 Shape, Axes, Color; }
@@ -37,13 +37,7 @@ internal sealed class ParticleRenderer : IDisposable
         }
         if (strokes != null) foreach (var stroke in strokes) Count(stroke);
         if (hover != null) Count(hover);
-        aspect = (float)target.Width / target.Height;
-        context.ClearRenderTargetView(target.Target!, new Vortice.Mathematics.Color4(0, 0, 0, 0));
-        context.RSSetViewport(0, 0, target.Width, target.Height);
-        context.OMSetRenderTargets(target.Target!);
-        context.OMSetBlendState(blend);
-        context.VSSetConstantBuffer(2, instances);
-        context.VSSetShader(vertex); context.PSSetShader(pixel);
+        Begin(target);
         int index = 0;
         void Paint(PaintStroke stroke)
         {
@@ -61,6 +55,16 @@ internal sealed class ParticleRenderer : IDisposable
                     Add(PaintTool.Ripples, At(p.Value), Vector2.UnitX, .027f, .027f, .1f, new(.1f, 1, .7f), 1);
                 }
         Flush();
+    }
+    void Begin(Texture target)
+    {
+        aspect = (float)target.Width / target.Height;
+        context.ClearRenderTargetView(target.Target!, new Vortice.Mathematics.Color4(0, 0, 0, 0));
+        context.RSSetViewport(0, 0, target.Width, target.Height);
+        context.OMSetRenderTargets(target.Target!);
+        context.OMSetBlendState(blend);
+        context.VSSetConstantBuffer(2, instances);
+        context.VSSetShader(vertex); context.PSSetShader(pixel);
     }
     void Flush()
     {

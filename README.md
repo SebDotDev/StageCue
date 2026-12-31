@@ -1,6 +1,6 @@
 # StageCue
 
-**Live video cues for Windows x64 · Version 0.4.3**
+**Live video cues for Windows x64 · Version 0.4.4**
 
 **[Download StageCue for Windows x64](https://github.com/SebDotDev/StageCue/releases/latest/download/StageCue-Setup-x64.exe)** · [Release notes and SHA-256](https://github.com/SebDotDev/StageCue/releases/latest)
 
@@ -9,6 +9,12 @@ Run **StageCue-Setup-x64.exe** to install for your Windows account. Setup adds d
 StageCue lets one operator run concert visuals from a laptop. Pick a song, see its clips in running order, and take a video live with a click, a key or a MIDI pad. The console shows **Live** and **Next** side by side. A separate projector window shows only the mixed picture.
 
 ![StageCue console with Ion Bloom live, Tidal Ring ready and eight numbered clips in First Light](docs/images/console.png)
+
+## Count to midnight
+
+Click **Count to midnight** in the top bar at any time. The countdown targets the next midnight in Mauritius (UTC+4) using the PC clock. It sits above every scene on **Live** and the projector. Keep switching cues, drawing or running autoplay. Your backing audio and private previews stay unchanged.
+
+The final ten seconds fill the center of the picture. At zero, fireworks, confetti and **Happy New Year!** with the year continue until you click **End party**. Click **Stop countdown** to cancel early. **Blackout** hides all visuals while the clock keeps running. The overlay lasts for this session and is independent of saved shows.
 
 ## Open your downloaded clips
 

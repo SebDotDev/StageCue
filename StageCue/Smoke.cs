@@ -34,6 +34,18 @@ public partial class Desk
             await Task.Delay(250);
             Snapshot(Path.ChangeExtension(path, "png"));
             CheckMenus(path, Check);
+            var firstLive = transport.Live;
+            MidnightButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(midnight != null && !dirty && MidnightButton.IsVisible, "one click arms the independent midnight overlay");
+            Snapshot(Path.ChangeExtension(path, "midnight.png"));
+            midnight!.Update(midnight.Target.AddSeconds(-.25));
+            Snapshot(Path.ChangeExtension(path, "last-second.png"));
+            midnight.Update(midnight.Target.AddSeconds(.73));
+            Snapshot(Path.ChangeExtension(path, "party.png"));
+            await Until(() => (string)MidnightButton.Content == "End party");
+            MidnightButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(midnight == null && firstLive == transport.Live && !dirty && audio.PlayingFile == null,
+                "end party removes graphics without changing the running deck, show or audio");
             await CheckDrawPad(path, Until, Check);
             var layers = new ReactionEditor(this, show, mixer, transport.Live.Clip, transport.Live.Clip,
                 () => default, "Backing track", transport, layers: true)
@@ -193,7 +205,7 @@ public partial class Desk
             using var rt = mixer.Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)rw, (uint)rh, 1, 1, BindFlags.RenderTarget));
             using var view = mixer.Device.CreateRenderTargetView(rt);
             using var dest = mixer.Device.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)rw, (uint)rh, 1, 1, BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Read));
-            if (program) mixer.Draw(view, rw, rh, frame, transport.NextFrame, transport.A, transport.B, transport.Master);
+            if (program) mixer.Draw(view, rw, rh, frame, transport.NextFrame, transport.A, transport.B, transport.Master, midnight);
             else mixer.Draw(view, rw, rh, frame);
             mixer.Context.CopyResource(dest, rt);
             var map = mixer.Context.Map(dest, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None);

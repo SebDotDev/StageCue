@@ -57,6 +57,8 @@
             </MenuItem>
         </Menu>
         <Border Background="{StaticResource Line}" Width="1" Height="23" Margin="13,0"/>
+        <Button x:Name="MidnightButton" Click="ToggleMidnight" Content="Count to midnight" Margin="0,0,14,0"
+                Background="#45256D" Foreground="#F2DFFF" ToolTip="Show the next Mauritius midnight countdown on Live and the projector (UTC+4). Click again to clear."/>
         <CheckBox x:Name="AutoRun" Content="Auto 12s" FontWeight="SemiBold" Margin="2,0,12,0"
                   VerticalAlignment="Center" VerticalContentAlignment="Center" Foreground="{StaticResource Mint}"
                   ToolTip="Repeat the entire setlist every 12 seconds per clip. This overrides song timers until unchecked."

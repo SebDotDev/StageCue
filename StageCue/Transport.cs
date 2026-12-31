@@ -98,6 +98,7 @@ public sealed class Transport(Mixer mixer, Show show, Action<string> status) : I
         }
         Master = (float)(blackFrom + ((Black ? 0 : 1) - blackFrom) * Fade.Progress(now, blackStart, blackTime));
     }
-    public void Draw(Surface screen) => screen.Render(mixer, ProgramFrame, NextFrame, A, B, Master);
+    public void Draw(Surface screen, MidnightOverlay? midnight = null) =>
+        screen.Render(mixer, ProgramFrame, NextFrame, A, B, Master, midnight);
     public void Dispose() { Live?.Dispose(); Standby?.Dispose(); }
 }

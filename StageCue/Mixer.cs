@@ -82,7 +82,7 @@ public sealed class Mixer : IDisposable
         Context.PSSetSampler(0, sampler); Context.PSSetConstantBuffer(0, constant);
     }
     struct PictureParams { public Vector4 Fx, Motion; }
-    struct Uniforms { public Vector4 Mix, Scale; public PictureParams Outgoing, Incoming; public StackParams FrontA, FrontB; }
+    struct Uniforms { public Vector4 Mix, Scale, Overlay; public PictureParams Outgoing, Incoming; public StackParams FrontA, FrontB; }
     struct LayerParams { public Vector4 Transform, Options; }
     struct StackParams { public LayerParams First, Second, Third, Fourth; }
     struct CompositeParams { public StackParams Stack; public Vector4 Base; }
@@ -90,11 +90,17 @@ public sealed class Mixer : IDisposable
         PaintPoint?[]? cursors = null, TrailBuffer? trail = null)
     {
         try { particles.Render(target, strokes, hover, time, push, cursors, trail); }
-        finally
-        {
-            Context.OMSetBlendState(null); Context.UnsetRenderTargets();
-            Context.VSSetShader(vs); Context.PSSetShader(ps);
-        }
+        finally { EndPaint(); }
+    }
+    internal void Celebrate(Texture target, double time, int seconds)
+    {
+        try { particles.Celebrate(target, time, seconds); }
+        finally { EndPaint(); }
+    }
+    void EndPaint()
+    {
+        Context.OMSetBlendState(null); Context.UnsetRenderTargets();
+        Context.VSSetShader(vs); Context.PSSetShader(ps);
     }
     static readonly LayerLayout plain = LayerLayout.Default(0);
     StackParams BindLayers(SceneFrame frame, bool front, uint slot)
@@ -157,7 +163,7 @@ public sealed class Mixer : IDisposable
         };
     }
     public void Draw(ID3D11RenderTargetView view, int w, int h, SceneFrame a, SceneFrame b = default,
-        float wa = 1, float wb = 0, float brightness = 1)
+        float wa = 1, float wb = 0, float brightness = 1, MidnightOverlay? midnight = null)
     {
         var c = Context;
         Vector2 Fit(Texture? tex)
@@ -169,7 +175,8 @@ public sealed class Mixer : IDisposable
         var sa = Fit(a.Image); var sb = Fit(b.Image);
         var u = new Uniforms
         {
-            Mix = new(a.Image == null ? 0 : wa, b.Image == null ? 0 : wb, brightness, 0),
+            Mix = new(a.Image == null ? 0 : wa, b.Image == null ? 0 : wb, brightness, midnight == null ? 0 : 1),
+            Overlay = midnight == null ? default : new(Fit(midnight.Title), midnight.Scale, 0),
             Outgoing = Picture(a), Incoming = Picture(b),
             FrontA = wa > 0 ? BindLayers(a, true, 2) : default,
             FrontB = wb > 0 ? BindLayers(b, true, 6) : default,
@@ -179,8 +186,13 @@ public sealed class Mixer : IDisposable
         c.RSSetViewport(0, 0, w, h); c.OMSetRenderTargets(view);
         if (a.Image != null) c.PSSetShaderResource(0, a.Image.View);
         if (b.Image != null) c.PSSetShaderResource(1, b.Image.View);
+        if (midnight != null)
+        {
+            c.PSSetShaderResource(10, midnight.Title.View);
+            c.PSSetShaderResource(11, midnight.Festive.View);
+        }
         c.Draw(3, 0);
-        c.PSUnsetShaderResources(0, 10);
+        c.PSUnsetShaderResources(0, midnight == null ? 10u : 12u);
         c.UnsetRenderTargets();
     }
     public void Dispose()
@@ -229,7 +241,8 @@ public sealed partial class Surface : HwndHost
     ID3D11RenderTargetView? view;
     int width, height;
     public int Frames { get; private set; }
-    public void Render(Mixer mixer, SceneFrame a, SceneFrame b = default, float wa = 1, float wb = 0, float brightness = 1)
+    public void Render(Mixer mixer, SceneFrame a, SceneFrame b = default, float wa = 1, float wb = 0,
+        float brightness = 1, MidnightOverlay? midnight = null)
     {
         if (Handle == 0 || !GetClientRect(Handle, out var r) || r.Right < 1 || r.Bottom < 1) return;
         if (chain == null || width != r.Right || height != r.Bottom)
@@ -245,7 +258,7 @@ public sealed partial class Surface : HwndHost
             using var back = chain.GetBuffer<ID3D11Texture2D>(0);
             view = mixer.Device.CreateRenderTargetView(back);
         }
-        mixer.Draw(view!, width, height, a, b, wa, wb, brightness);
+        mixer.Draw(view!, width, height, a, b, wa, wb, brightness, midnight);
         var result = chain.Present(0, PresentFlags.DoNotWait);
         if (result.Code != unchecked((int)0x887A000A)) result.CheckError();
         if (result.Success) Frames++;

@@ -16,9 +16,9 @@ internal static class PaintChecks
             BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Read));
         var plain = new SceneFrame(black, SceneMix.Neutral);
         var painted = plain with { Drawing = drawing };
-        int[] Read(SceneFrame a, SceneFrame b = default, float left = 1, float right = 0, float master = 1)
+        int[] Read(SceneFrame a, SceneFrame b = default, float left = 1, float right = 0, float master = 1, MidnightOverlay? midnight = null)
         {
-            mixer.Draw(view, w, h, a, b, left, right, master);
+            mixer.Draw(view, w, h, a, b, left, right, master, midnight);
             mixer.Context.CopyResource(stage, output);
             var map = mixer.Context.Map(stage, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None);
             int[] pixels = new int[w * h];
@@ -33,6 +33,29 @@ internal static class PaintChecks
             PaintPoint.FromSurface(50, 5, 100, 100, black) == null &&
             PaintPoint.FromSurface(2, 50, 500, 100, black) == null, "brush maps to the fitted picture and ignores both kinds of black bar");
         var baseline = Read(plain);
+        var start = new DateTimeOffset(2026, 12, 31, 14, 59, 49, TimeSpan.FromHours(-5));
+        using (var overlay = new MidnightOverlay(mixer, start))
+        {
+            overlay.Update(start);
+            check(overlay.Seconds == 11 && overlay.Target.Year == 2027 && overlay.Target.UtcDateTime.Hour == 20,
+                "next midnight in Mauritius is independent of the operator time zone");
+            var countdown = Read(plain, midnight: overlay);
+            check(!countdown.SequenceEqual(baseline) && countdown.SequenceEqual(Read(plain, plain, .5f, .5f, midnight: overlay))
+                && countdown.SequenceEqual(Read(plain, plain, 0, 0, midnight: overlay)),
+                "countdown is above both decks through fades and dips");
+            overlay.Update(overlay.Target.AddMilliseconds(-1));
+            check(overlay.Seconds == 1 && !countdown.SequenceEqual(Read(plain, midnight: overlay)), "last fraction displays one");
+            overlay.Update(overlay.Target);
+            var party = Read(plain, midnight: overlay);
+            overlay.Update(overlay.Target.AddMinutes(5));
+            check(overlay.Seconds == 0 && !party.SequenceEqual(Read(plain, midnight: overlay)), "animated party begins at midnight and keeps going");
+            overlay.Update(start);
+            check(overlay.Seconds == 0 && baseline.SequenceEqual(Read(plain, master: 0, midnight: overlay)) && baseline.SequenceEqual(Read(plain)),
+                "party stays latched, obeys blackout and leaves private previews clean");
+            using var tomorrow = new MidnightOverlay(mixer, overlay.Target);
+            tomorrow.Update(overlay.Target);
+            check(tomorrow.Seconds == 86400, "rearming at midnight targets the following day");
+        }
         var fade = new TrailBuffer { Lifetime = 2 };
         var ink = new PaintStroke { Tool = PaintTool.Ink, Points = [], Rgb = 0x9BC4DB };
         fade.Feed([new(.15f, .5f)], ink, (float)w / h, 1);

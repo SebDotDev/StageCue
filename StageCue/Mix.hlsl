@@ -8,6 +8,8 @@ Texture2D b0tex : register(t6);
 Texture2D b1tex : register(t7);
 Texture2D b2tex : register(t8);
 Texture2D b3tex : register(t9);
+Texture2D midnightTitle : register(t10);
+Texture2D midnightEffects : register(t11);
 SamplerState bilinear : register(s0);
 struct LayerParams {
     float4 transform; // UV scale, center offset
@@ -18,8 +20,9 @@ struct PictureParams {
     float4 motion;    // zoom, hue rotation, RGB split, ripple
 };
 cbuffer Show : register(b0) {
-    float4 mixParams; // outgoing, incoming, blackout multiplier, unused
+    float4 mixParams; // outgoing, incoming, blackout multiplier, midnight enabled
     float4 scaleUV;
+    float4 overlay;   // title aspect fit and animation scale
     PictureParams sceneA, sceneB;
     LayerParams frontA[4], frontB[4];
 }
@@ -98,6 +101,16 @@ float4 PS(Pixel p) : SV_TARGET {
         c=pow(light,1.0/2.2);
     } else {
         c=mixParams.x*outgoing+mixParams.y*incoming;
+    }
+    // Premultiplied show-wide graphics stay above both decks, below master blackout.
+    if (mixParams.w > 0) {
+        float4 sparks = midnightEffects.SampleLevel(bilinear, p.uv, 0);
+        c = c * (1 - sparks.a) + sparks.rgb;
+        float2 uv = (p.uv - .5) * overlay.xy / overlay.z + .5;
+        if (all(uv >= 0) && all(uv <= 1)) {
+            float4 title = midnightTitle.SampleLevel(bilinear, uv, 0);
+            c = c * (1 - title.a) + title.rgb;
+        }
     }
     return float4(saturate(c)*mixParams.z,1);
 }

@@ -1,0 +1,48 @@
+name: StageCue 0.4.4 Windows installer
+
+on:
+  push:
+    tags: [v0.4.4]
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Package Windows x64
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content StageCue/StageCue.csproj -Raw)).Project.PropertyGroup.Version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw 'App and tag versions differ' }
+          $nsis = 'C:\Program Files (x86)\NSIS\makensis.exe'
+          if (!(Test-Path $nsis)) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE) { throw 'NSIS setup failed' }
+          }
+          ./scripts/Build-Installer.ps1 -MakeNSIS $nsis
+          $file = 'artifacts/release/StageCue-Setup-x64.exe'
+          if ((Get-Item $file).VersionInfo.FileVersion -notin $version, "$version.0") { throw 'Incorrect installer version' }
+          if ((Get-FileHash $file).Hash -ne (Get-Content "$file.sha256").Split(' ')[0]) { throw 'Checksum mismatch' }
+      - name: Publish installer and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $notes = @"
+          [Download StageCue for Windows x64](https://github.com/SebDotDev/StageCue/releases/download/v0.4.4/StageCue-Setup-x64.exe). Close StageCue before upgrading. The installer includes the runtime and is unsigned, so Windows may show an unknown publisher warning.
+
+          **Count to midnight** in the top bar adds a live countdown to the next midnight in Mauritius (UTC+4). It stays on top of every scene and transition on Live and the projector, leaving Next and backing audio alone.
+
+          The final ten seconds count down in large numbers. At zero, animated fireworks, confetti and a Happy New Year greeting keep running until you click **End party**. Blackout still hides the entire output.
+          "@
+          $file = 'artifacts/release/StageCue-Setup-x64.exe'
+          gh release create $env:GITHUB_REF_NAME $file "$file.sha256" --verify-tag --title "StageCue 0.4.4 — Mauritius midnight countdown" --notes $notes --latest

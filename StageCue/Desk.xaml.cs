@@ -62,7 +62,7 @@ public partial class Desk : Window
         {
             closed = true; timer.Stop(); ClosePad(); StopProjection(); ShutdownLibrary(); SilentSurface.Release(); stock?.Dispose();
             StopHover(); ReleaseBankPreview(); thumbnails.Dispose(); inputs.Dispose(); audio.Dispose(); transport?.Dispose();
-            ProgramView.Release(); NextView.Release(); mixer.Dispose();
+            ProgramView.Release(); NextView.Release(); midnight?.Dispose(); mixer.Dispose();
             if (!smoke) try { local.Save(); } catch { }
         };
     }
@@ -364,16 +364,17 @@ public partial class Desk : Window
             transport.Step(now, input, dt); AutoScroll(now); RunSet(now);
             pulse = transport.Live?.Pulse ?? pulse.Follow(input, show.Sensitivity, show.Effects.ReleaseMs, dt);
             audio.Gain = OutputGain(backingSong);
+            UpdateMidnight();
             if (projector != null)
             {
                 if (!projector.Lock.InPlace || !pin.InPlace) StopProjection();
-                else transport.Draw(projector.Screen);
+                else transport.Draw(projector.Screen, midnight);
             }
             if (library) LibraryTick(now);
             else if (bankOpen) BankTick(now, dt);
             else
             {
-                transport.Draw(ProgramView);
+                transport.Draw(ProgramView, midnight);
                 if (padClip != null) RenderPad(now);
                 else NextView.Render(mixer, transport.NextFrame);
             }
